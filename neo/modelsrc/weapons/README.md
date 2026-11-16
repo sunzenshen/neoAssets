@@ -217,7 +217,7 @@ The export or a tool writes these files. A hand edit is lost at the next export,
 - `jinrai_GUN/glued.qci` (guns with glued clips, now the ZR68C, ZR68-L, Kyla, AA13, SRS, PZ252, MPN45, SRM, Jitte,
   M41 and MX): the `$sequence` lines of the glued clips, read from `jinrai_GUN/anims/`. Both team `.qc` files include
   it, so the NSF model compiles the Jinrai glued clips. The variants of a gun family include their base gun's file
-  instead (see Gun families).
+  instead (see Gun families). The Supa-7's file holds an authored slot instead (see Supa-7 pump).
 - `GUN/viewmodel.qci` (such as `tachi/viewmodel.qci`): the QC lines both team models of a gun share. Each team's `.qc`
   sets only `$modelname` and includes this file. Some guns also keep `$definebone` per team. The MilSO keeps a whole
   `.qc` per team, as its team models differ in more than their bones.
@@ -767,6 +767,18 @@ cannot play the piece. Ask a developer to add the entries when you hand over the
 ### Previewing the glued clips
 
 To look at a glued clip, import its SMD from `jinrai_GUN/anims/` into the gun's scene with Source Tools.
+
+## Supa-7 pump (`reloadpump`)
+
+The Supa-7 scene `jinrai_shotgun` has one authored slot, `reloadpump` (f0-26). The game plays it in a reload that
+starts with no round in the chamber: after the first shell goes in, the support hand racks the pump, then the
+reload continues. The slot starts on the pose of `reloadinsert` f15 and ends on the pose of `reloadinsert` f0.
+
+- `reloadpump` is a plain slot. It has no composite, no markers and no phases file.
+- The export writes it to `jinrai_shotgun/anims/reloadpump.smd`. Export with `-- jinrai_shotgun`.
+- `jinrai_shotgun/glued.qci` holds its `$sequence` line. Both team `.qc` files include that file, so the NSF model
+  plays the same clip. Compile `jinrai_shotgun` and `nsf_shotgun`.
+- The shipped Supa-7 clips (`reloadstart`, `reloadinsert`, `reloadend`, ...) are unchanged.
 
 ## Compiling models
 
