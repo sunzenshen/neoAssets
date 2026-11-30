@@ -14,7 +14,7 @@
 		}
 		"drawunloaded_reload"
 		{
-			"2_load" { "ammo" "3.033" "sound" "1.367" "sound_name" "weapon_pz.reload_load" "sound2" "2.367" "sound2_name" "weapon_pz.reload_load_part2" "sound3" "3.433" "sound3_name" "weapon_pz.reload_load_part3" }
+			"2_load" { "ammo" "3.033" "sound" "1.367" "sound_name" "weapon_pz.reload_load" "sound2" "2.367" "sound2_name" "weapon_pz.reload_load_attach" "sound3" "3.433" "sound3_name" "weapon_pz.reload_load_tap" }
 			"3_cycle" { "ammo" "4.367" "sound" "3.800" "sound_name" "weapon_pz.reload_cycle" }
 		}
 	}
