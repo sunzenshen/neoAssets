@@ -14,26 +14,19 @@ A row's "resume" key names the composite that resumes the reload interrupted aft
 join the row's sequence after that step (part SEQUENCE@STEP...), or, in a composite row, the part the step's marker
 came from. A resume lists only the steps after STEP: it never replays an earlier step's sound.
 A sequence's ammo times come before its last frame, and its sounds finish playing by then: the gun can fire there.
-Every export then rebuilds viewmodels_post_export.blend, a preview of the glued clips of every project with a
-composites.txt (also those not exported this run, from their SMDs on disk), unless its inputs are unchanged. Each
-scene there carries both teams' preview meshes, like viewmodels.blend.
 A family variant (a gun whose .qc includes another gun's ../jinrai_BASE/glued.qci, such as the ZR68-S with the ZR68C)
 compiles the base's glued clips and uses the base's phases file. Its markers (its shipped reload's step markers)
 override the base's; the export fails if that moves a join or changes a time in the base's file. A variant with
 a phases file of its own (the ZR68-S) has it filled from the base's composites.txt and those merged markers.
 """
-from pathlib import Path
 from typing import NamedTuple
-import hashlib
 import math
 import re
 import wave
 
-import bpy
 from mathutils import Euler, Quaternion
 
 import export_viewmodels as export
-import rom_limits
 
 RESULT_LINES = ('SEAM', 'READY')  # the panel's Export gun shows these lines too
 
@@ -284,107 +277,3 @@ def variant_times(folder, base, markers, base_markers):
                                'the marker to match the family base' % (
                                    folder.name, got[1], got[0], got[2], got[3], got[0], base.name, expected[2], expected[3]))
     return result
-
-
-POST_EXPORT = 'viewmodels_post_export.blend'
-POST_EXPORT_INPUTS = 'post_export_inputs'  # text block: digest of the inputs, so an unchanged file is not rewritten
-POST_EXPORT_NOTE = """Export output: never edit this file. export_viewmodels.py rebuilds it on every export.
-Commit it with the exported SMDs whenever a glued clip changes.
-
-It shows the glued clips (composites.txt) exactly as the game plays them, easing included: one scene per
-project with a composites.txt, its rig, preview mesh and in-game camera, and one action PROJECT_glued whose
-slots are the glued clips, imported from PROJECT/anims/*.smd. The timeline markers are the step and sound
-markers shifted into each clip (CLIP:STEP, CLIP:STEP.sound), the times the phases file gets.
-Pick a clip: Scene selector (top right), then Dope Sheet > Action Editor > Slot dropdown. Numpad 0 looks
-through the camera. Each scene holds both teams' arms: show the other team with the eye of its collection
-(Outliner: jinrai_GUN_preview, nsf_GUN_preview) or Team in the Viewmodel panel. A family base scene also has its
-variants' guns: show one with the eye of its GUN_gun collection or Variant in the Viewmodel panel. Edit the
-animations in viewmodels.blend, never here.
-"""
-
-
-def post_export_inputs(root, projects):
-    """A digest of everything the post-export file is built from."""
-    digest = hashlib.sha1((root / export.SOURCE).read_bytes() + POST_EXPORT_NOTE.encode())
-    for name in projects:
-        composites = (root / name / 'composites.txt').read_text(encoding='ascii')
-        digest.update(composites.encode())
-        for line in filter(str.strip, composites.splitlines()):
-            digest.update((root / name / 'anims' / (line.split()[0] + '.smd')).read_bytes())
-    return digest.hexdigest()
-
-
-def saved_inputs(path):
-    """The input digest stored in an earlier post-export file, if any."""
-    if not path.is_file():
-        return None
-    with bpy.data.libraries.load(str(path)) as (source, target):
-        target.texts = [name for name in source.texts if name == POST_EXPORT_INPUTS]
-    if not target.texts:
-        return None
-    text = target.texts[0]
-    digest = text.as_string().strip()
-    bpy.data.texts.remove(text)
-    for library in list(bpy.data.libraries):  # else Blender refuses to save over the file
-        if Path(bpy.path.abspath(library.filepath)) == path:
-            bpy.data.libraries.remove(library)
-    return digest
-
-
-def build_post_export(root):
-    """Rebuild viewmodels_post_export.blend for every project with a composites.txt (all of them, whichever were
-    exported), from viewmodels.blend and the glued SMDs now in each project's anims/. viewmodels.blend is not saved."""
-    export.open_scenes(root / export.SOURCE)
-    projects = [scene.name for scene in bpy.data.scenes if (root / scene.name / 'composites.txt').is_file()]
-    if not projects:
-        # Blender cannot remove the last scene, and with no glued clips there is nothing to preview
-        print('POST-EXPORT none')
-        return
-    inputs = post_export_inputs(root, projects)
-    if saved_inputs(root / POST_EXPORT) == inputs:
-        print('POST-EXPORT unchanged', POST_EXPORT)  # Blender would save the same content with other bytes
-        return
-    for scene in list(bpy.data.scenes):
-        if scene.name not in projects:
-            bpy.data.scenes.remove(scene)
-    for text in list(bpy.data.texts):
-        bpy.data.texts.remove(text)
-    for name in projects:
-        scene, folder = bpy.data.scenes[name], root / name
-        rig = export.project_rig(scene)
-        for pose_bone in rig.pose.bones:  # the preview plays the SMDs as they are
-            for constraint in [c for c in pose_bone.constraints if c.name.startswith(rom_limits.PREFIX)]:
-                pose_bone.constraints.remove(constraint)
-        times = write_composites(folder, export.read_markers(scene), write=False)[0]
-        outputs = [line.split()[0] for line in (folder / 'composites.txt').read_text(encoding='ascii').splitlines()
-                   if line.strip()]
-        action = bpy.data.actions.new(name + '_glued')
-        rig.animation_data.action = action
-        with bpy.context.temp_override(scene=scene, view_layer=scene.view_layers[0], active_object=rig, object=rig,
-                                       selected_objects=[rig]):
-            scene.view_layers[0].objects.active = rig
-            for output in outputs:
-                if bpy.ops.import_scene.smd(filepath=str(folder / 'anims' / (output + '.smd'))) != {'FINISHED'}:
-                    raise RuntimeError('Source Tools could not import %s/anims/%s.smd' % (name, output))
-        rig.animation_data.action = action
-        rig.animation_data.action_slot = action.slots[0]
-        scene.timeline_markers.clear()
-        for output in outputs:
-            for key, frame in sorted(times.get(output, {}).items(), key=lambda item: (item[1], item[0])):
-                step, _, time_key = key.partition('.')
-                if not time_key or TIME_KEY.fullmatch(time_key):  # the phases times, not join or range markers
-                    scene.timeline_markers.new(output + ':' + key, frame=frame)
-        print('POST-EXPORT', name, len(action.slots), 'glued clips,', len(scene.timeline_markers), 'markers')
-    glued = {name + '_glued' for name in projects}
-    for action in list(bpy.data.actions):
-        if action.name not in glued:
-            bpy.data.actions.remove(action)
-    bpy.data.texts.new('README_POST_EXPORT').from_string(POST_EXPORT_NOTE)
-    bpy.data.texts.new(POST_EXPORT_INPUTS).from_string(inputs)
-    bpy.data.orphans_purge(do_recursive=True)
-    bpy.ops.wm.save_as_mainfile(filepath=str(root / POST_EXPORT), compress=True)
-    backup = root / (POST_EXPORT + '1')
-    if backup.exists():
-        backup.unlink()
-    print('POST-EXPORT written', POST_EXPORT)
-
