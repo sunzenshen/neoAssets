@@ -1,6 +1,7 @@
 $modelname "weapons/v_jinrai_pz.mdl"
 $cdmaterials "models/weapons/"
 $body "body" "reference.smd"
+
 $definebone "Dummy01" "" -2.277793 -6.712466 -22.802588 -0.000000 89.999978 0.000000 0 0 0 0 0 0
 $definebone "bone forearm01" "Dummy01" -6.973125 11.498296 -10.988394 -31.114590 90.939514 89.978900 0 0 0 0 0 0
 $definebone "bone hand01" "bone forearm01" -0.035542 -23.756721 -0.084862 -0.042628 -1.058941 -0.805063 0 0 0 0 0 0
@@ -53,5 +54,6 @@ $definebone "StockMain" "PZ" -0.000000 0.000001 0.000000 0.000003 0.000004 0.000
 $definebone "Stock" "StockMain" 0.000001 0.000001 0.000000 0.000003 0.000004 0.000001 0 0 0 0 0 0
 $definebone "Drum" "PZ" -1.370366 -9.614164 4.251130 0.000003 0.000004 0.000057 0 0 0 0 0 0
 $definebone "Dummy02" "Dummy01" 5.437930 23.108690 8.060459 -0.000000 179.999964 0.000000 0 0 0 0 0 0
+
 $include "../pz/viewmodel.qci"
 $include "../jinrai_pz/glued.qci"

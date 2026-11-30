@@ -1,6 +1,7 @@
 $modelname "weapons/v_jinrai_mpn.mdl"
 $cdmaterials "models/weapons/"
 $body "body" "reference.smd"
+
 $definebone "Dummy01" "" -3.138269 -6.712466 -38.243858 -0.357296 111.087694 -43.080518 0 0 0 0 0 0
 $definebone "bone forearm01" "Dummy01" -11.575144 3.158484 -12.033628 -50.933145 -64.761197 -128.996987 0 0 0 0 0 0
 $definebone "bone hand01" "bone forearm01" -0.035542 -23.756725 -0.084863 19.272298 -17.850788 12.559638 0 0 0 0 0 0
@@ -50,5 +51,6 @@ $definebone "clip" "body" -0.000000 7.396540 8.141147 0.000001 0.000000 -0.00000
 $definebone "stock" "body" -3.250779 -1.201531 0.000003 -0.000002 -179.999978 0.000000 0 0 0 0 0 0
 $definebone "Eject" "body" 1.681229 7.731257 11.314770 -19.782115 -2.449738 -0.476358 0 0 0 0 0 0
 $definebone "Muzzle" "body" -0.034497 27.636433 10.345009 1.615968 89.842240 90.135432 0 0 0 0 0 0
+
 $include "../mpn/viewmodel.qci"
 $include "../jinrai_mpn/glued.qci"

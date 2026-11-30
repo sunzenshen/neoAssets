@@ -1,6 +1,7 @@
 $modelname "weapons/v_nsf_mosok41.mdl"
 $cdmaterials "models/weapons/"
 $body "body" "reference.smd"
+
 $definebone "bone forearm" "" -15.021074 5.864545 -19.961525 31.114525 0.939578 -89.978896 0 0 0 0 0 0
 $definebone "bone hand" "bone forearm" -0.308201 23.024767 -0.847427 -7.526888 -4.413092 -12.177932 0 0 0 0 0 0
 $definebone "bone middle 1" "bone hand" -0.273364 3.765806 0.387137 0.000002 -0.000000 0.000002 0 0 0 0 0 0
@@ -51,5 +52,6 @@ $definebone "bone thumb 05" "bone thumb 04" 0.316676 -3.892338 -0.185574 -33.168
 $definebone "bone thumb 06" "bone thumb 05" 0.269052 -3.933445 0.328685 5.133247 -12.418454 -13.006151 0 0 0 0 0 0
 $definebone "Dummy01" "" 0.350537 -6.712466 -19.960323 -0.000000 89.999978 0.000000 0 0 0 0 0 0
 $definebone "Dummy02" "Dummy01" 5.437930 23.108690 8.060459 -0.000000 179.999964 0.000000 0 0 0 0 0 0
+
 $include "../mosok41/viewmodel.qci"
 $include "../jinrai_mosok41/glued.qci"

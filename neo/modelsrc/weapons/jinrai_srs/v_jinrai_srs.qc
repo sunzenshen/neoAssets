@@ -1,6 +1,7 @@
 $modelname "weapons/v_jinrai_srs.mdl"
 $cdmaterials "models/weapons/"
 $body "body" "reference.smd"
+
 $definebone "Dummy01" "" -2.277793 -6.712466 -19.960323 -0.000000 89.999978 0.000000 0 0 0 0 0 0
 $definebone "bone forearm01" "Dummy01" -6.973125 12.373266 -8.012978 -31.114590 90.939514 89.978900 0 0 0 0 0 0
 $definebone "bone hand01" "bone forearm01" -0.035542 -23.756731 -0.084861 -0.042628 -1.058941 -0.805063 0 0 0 0 0 0
@@ -52,5 +53,6 @@ $definebone "Bolt" "SRS" -0.000001 -0.000000 0.000001 0.000001 0.000002 -0.00000
 $definebone "Release" "middleman dummy" -0.024872 2.599812 5.954563 0.000001 0.000001 -22.000094 0 0 0 0 0 0
 $definebone "Bipod" "middleman dummy" -0.090534 -1.296302 38.553841 0.000001 0.000001 -0.000062 0 0 0 0 0 0
 $definebone "Clip" "middleman dummy" -0.001843 3.876439 -12.970638 0.000001 0.000001 -0.000062 0 0 0 0 0 0
+
 $include "../srs/viewmodel.qci"
 $include "../jinrai_srs/glued.qci"

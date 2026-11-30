@@ -1,6 +1,7 @@
 $modelname "weapons/v_jinrai_mx.mdl"
 $cdmaterials "models/weapons/"
 $body "body" "reference.smd"
+
 $definebone "Dummy01" "" -2.277793 -6.712466 -19.960323 -0.000000 89.999978 0.000000 0 0 0 0 0 0
 $definebone "bone forearm01" "Dummy01" -17.327816 11.411285 -19.314968 -36.265592 46.616825 103.431373 0 0 0 0 0 0
 $definebone "bone hand01" "bone forearm01" -0.035538 -23.756720 -0.084863 -0.042627 -1.059000 -0.805063 0 0 0 0 0 0
@@ -53,5 +54,6 @@ $definebone "Rear Clasp" "Box01" 0.000957 23.760811 -4.445086 0.000007 179.99997
 $definebone "Charge" "Box01" -0.000000 -0.000001 0.000000 -0.000005 0.000002 0.000000 0 0 0 0 0 0
 $definebone "Dummy02" "Dummy01" 5.437930 23.108690 8.060459 -0.000000 -179.999978 0.000000 0 0 0 0 0 0
 $definebone "mx_base" "Dummy02" -0.506437 -7.624062 -4.300354 -0.000000 -179.999964 0.000000 0 0 0 0 0 0
+
 $include "../mx/viewmodel.qci"
 $include "../jinrai_mx/glued.qci"

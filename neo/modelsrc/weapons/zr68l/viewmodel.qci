@@ -1,5 +1,6 @@
 $cdmaterials "models/weapons/"
 $body "body" "reference.smd"
+
 $definebone "Dummy01" "" -2.277793 -6.712466 -19.960323 -0.000000 89.999978 0.000000 0 0 0 0 0 0
 $definebone "bone forearm01" "Dummy01" -6.462626 7.417076 -8.591423 -31.114590 90.939514 89.978900 0 0 0 0 0 0
 $definebone "bone hand01" "bone forearm01" -0.035541 -23.756720 -0.084862 -0.042628 -1.058941 -0.805063 0 0 0 0 0 0
@@ -53,20 +54,26 @@ $definebone "newscope" "zr68c" -0.620251 -0.578014 0.673446 0.000004 -89.999979 
 $definebone "Dummy02" "Dummy01" 5.437930 23.108690 8.060459 -0.000000 179.999964 0.000000 0 0 0 0 0 0
 $definebone "x_long" "Dummy02" 0.000003 -7.350403 -4.908577 0.017533 179.988216 -2.000253 0 0 0 0 0 0
 $definebone "Main" "x_long" 0.059081 -13.539554 6.047791 -0.342400 89.853641 90.122983 0 0 0 0 0 0
+
 $attachment "muzzle" "Muzzle" -0.0000 0.0000 -0.0000 rotate -0.000 -0.000 0.000
 $attachment "eject" "Eject" 0.0000 0.0000 -0.0000 rotate -0.000 -0.000 -0.000
+
 $sequence "idle01" "anims/idle01.smd" activity ACT_VM_IDLE 1 fps 30 fadein 0.20 fadeout 0.20 loop node "0"
 $sequence "idle01empty" "anims/idle01empty.smd" activity ACT_VM_IDLE_EMPTY 1 fps 30 fadein 0.20 fadeout 0.20 loop node "0"
+
 $sequence "fire" "anims/fire.smd" activity ACT_VM_PRIMARYATTACK 1 fps 30 fadein 0.20 fadeout 0.20 snap node "2"
 $sequence "fire1" "anims/fire1.smd" activity ACT_VM_RECOIL1 1 fps 30 fadein 0.20 fadeout 0.20 snap node "2"
 $sequence "fire2" "anims/fire2.smd" activity ACT_VM_RECOIL2 1 fps 30 fadein 0.20 fadeout 0.20 snap node "2"
 $sequence "fire3" "anims/fire3.smd" activity ACT_VM_RECOIL3 1 fps 30 fadein 0.20 fadeout 0.20 snap node "2"
 $sequence "fireempty" "anims/fireempty.smd" activity ACT_VM_DRYFIRE 1 fps 30 fadein 0.20 fadeout 0.20 snap node "2"
+
 $sequence "draw" "anims/draw.smd" activity ACT_VM_DRAW 1 fps 30 fadein 0.20 fadeout 0.20 snap node "0"
 $sequence "reload" "anims/reload.smd" activity ACT_VM_RELOAD 1 fps 30 fadein 0.20 fadeout 0.20 node "0"
 $sequence "holster" "anims/holster.smd" activity ACT_VM_HOLSTER 1 fps 30 fadein 0.20 fadeout 0.20 node "0"
+
 $sequence "idletolow" "anims/idletolow.smd" activity ACT_VM_LOWERED_TO_IDLE 1 fps 30 fadein 0.20 fadeout 0.20 node "0"
 $sequence "lowtoidle" "anims/lowtoidle.smd" activity ACT_VM_IDLE_TO_LOWERED 1 fps 30 fadein 0.20 fadeout 0.20 node "0"
 $sequence "lowidle" "anims/lowidle.smd" activity ACT_VM_IDLE_LOWERED 1 fps 30 fadein 0.20 fadeout 0.20 loop node "0"
+
 $sequence "changemode" "anims/changemode.smd" activity ACT_VM_CHANGEMODE 1 fps 30 fadein 0.20 fadeout 0.20 snap node "0"
 $sequence "melee01" "anims/melee01.smd" activity ACT_VM_MELEEATTACK1 1 fps 30 fadein 0.20 fadeout 0.20 snap node "0"
