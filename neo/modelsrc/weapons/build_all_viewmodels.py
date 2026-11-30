@@ -1,0 +1,212 @@
+"""Export the saved viewmodel animations and compile both teams' models.
+
+Run: PYTHON build_all_viewmodels.py [GUN ...] [--export-only] [--dry-run] [--verbose]
+PYTHON is the Python that has bpy (README, Setup). The first line of every run says which Python it is and whether it
+has bpy: "Python: PATH, bpy 5.2.3".
+An export ends with "Files to commit:" (the files it changed or created) or "Nothing changed", and a failure prints one
+line that starts with EXPORT FAILED or COMPILE FAILED. The default output keeps the lines that need a person: one line
+per gun, every warning, every change. --verbose adds the checks that passed and the Blender and Source Tools
+lines.
+"""
+import argparse
+import importlib.util
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parent
+SOURCE = ROOT / 'viewmodels.blend'
+TEAMS = ('jinrai', 'nsf')
+BPY_VENV = Path.home() / '.local/venvs/bpy/bin/python'  # where the README, Setup, puts the Python that has bpy
+
+
+def has_bpy():
+    return importlib.util.find_spec('bpy') is not None
+
+
+def python_line():
+    """The Python that runs this build and whether it has bpy: the first thing a failing run needs to show."""
+    if not has_bpy():
+        return f'Python: {sys.executable}, no bpy' + (' (blender found on PATH)' if shutil.which('blender') else '')
+    import bpy
+    return f'Python: {sys.executable}, bpy {bpy.app.version_string}'
+
+
+def open_export():
+    import bpy
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(ROOT))
+    import export_viewmodels as export
+
+    if bpy.app.version < (5, 2, 3):
+        raise RuntimeError('Blender 5.2.3 or newer is required')
+    scenes = export.open_scenes(SOURCE)
+    if Path(bpy.data.filepath).resolve() != SOURCE or bpy.context.screen is None or not hasattr(bpy.types.Scene, 'vs'):
+        raise RuntimeError('Could not open viewmodels.blend with Blender Source Tools')
+    return export, scenes
+
+
+def export_guns(export, scenes, guns):
+    export.check_images()
+    projects, checked = [], []
+    for gun in guns:
+        project = ROOT / ('jinrai_' + gun)
+        try:
+            scene = scenes[project.name]
+            export.project_rig(scene)
+            export.check_limits([scene], summary=export.VERBOSE)
+            checked.append(scene)
+            projects.append(project)
+        except Exception as problem:
+            raise RuntimeError(f'{project.name}: {problem}') from problem
+    if not export.VERBOSE:
+        print('ROM CHECK (range of motion)', len(checked), 'projects, no clamped pose')
+    for project in projects:
+        export.detail(f'Exporting {project.name}')
+        try:
+            export.export_project(project, export.open_scenes(SOURCE, keep=project.name))
+        except Exception as problem:
+            raise RuntimeError(f'{project.name}: {problem}') from problem
+
+
+COMPILER_HELP = '(README, Setup step 6; on Linux the Wine wrapper is in Compiling models)'
+
+
+def find_compiler():
+    """The compiler path, or None when no compiler file is found."""
+    compiler = os.environ.get('NEO_VIEWMODEL_COMPILER') or shutil.which('studiomdl') or shutil.which('studiomdl.exe')
+    if not compiler and os.name == 'nt':
+        steam = Path(os.environ.get('ProgramFiles(x86)', 'C:/Program Files (x86)')) / 'Steam'
+        compiler = steam / 'steamapps/common/Source SDK Base 2013 Multiplayer/bin/studiomdl.exe'
+    return Path(compiler).expanduser().resolve() if compiler and Path(compiler).expanduser().is_file() else None
+
+
+def game_dir():
+    return Path(os.environ.get('NEO_VIEWMODEL_GAME', ROOT.parents[3] / 'neo/game/neo')).expanduser().resolve()
+
+
+def find_game():
+    """The game directory, or None when it holds no gameinfo.txt."""
+    return game_dir() if (game_dir() / 'gameinfo.txt').is_file() else None
+
+
+def compiler_problem():
+    """One line: the compiler is not set, or is set to a missing file (README, Setup step 6)."""
+    variable = os.environ.get('NEO_VIEWMODEL_COMPILER')
+    if variable:
+        return f'NEO_VIEWMODEL_COMPILER is set to {variable}, which is not a file: fix the path ' + COMPILER_HELP
+    return 'NEO_VIEWMODEL_COMPILER is not set and no studiomdl is on PATH: set it to the SDK 2013 Multiplayer ' \
+           'compiler or a Wine wrapper ' + COMPILER_HELP
+
+
+def game_problem():
+    variable = os.environ.get('NEO_VIEWMODEL_GAME')
+    if variable:
+        return f'NEO_VIEWMODEL_GAME is set to {variable}, which has no gameinfo.txt: fix the path (README, Setup step 6)'
+    return f'NEO_VIEWMODEL_GAME is not set and {game_dir()} has no gameinfo.txt: set it to the game/neo folder of ' \
+           'your neo checkout (README, Setup step 6)'
+
+
+def compile_command():
+    compiler, game = find_compiler(), find_game()
+    if not compiler:
+        raise RuntimeError(compiler_problem())
+    if not game:
+        raise RuntimeError(game_problem())
+    return [sys.executable, str(ROOT / 'compile_viewmodels.py'), '--compiler', str(compiler), '--game', str(game)]
+
+
+def main():
+    sys.stdout.reconfigure(line_buffering=True)
+    worker = '--python' in sys.argv and '--' in sys.argv
+    argv = sys.argv[sys.argv.index('--') + 1:] if worker else sys.argv[1:]
+    available = {qc.parent.name.partition('_')[2] for team in TEAMS for qc in ROOT.glob(f'{team}_*/*.qc')}
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog='Measured with bpy 5.2.3 and Wine on a Ryzen 7 8845HS: about 4 s for one gun with --export-only.')
+    parser.add_argument('guns', nargs='*', help='Gun folder suffixes, such as tachi or zr68c (default: all)')
+    stages = parser.add_mutually_exclusive_group()
+    stages.add_argument('--export-only', action='store_true', help='Export animations without compiling')
+    stages.add_argument('--compile-only', action='store_true', help='Compile the existing exports')
+    parser.add_argument('--verbose', action='store_true', help='Also print the checks that passed and the Blender and '
+                        'Source Tools lines')
+    parser.add_argument('--dry-run', action='store_true', help='List the selected work without loading Blender')
+    args = parser.parse_intermixed_args(argv)
+    guns = list(dict.fromkeys(args.guns)) or sorted(available)
+    if unknown := sorted(set(guns) - available):
+        parser.error('Unknown guns: ' + ', '.join(unknown) + '. Valid guns: ' + ', '.join(sorted(available)))
+    if not guns:
+        parser.error('No viewmodel projects found')
+    action = 'export' if args.export_only else 'compile' if args.compile_only else 'export and compile'
+    if not worker:
+        print(python_line())
+    if args.dry_run:
+        if not args.compile_only and not has_bpy() and not shutil.which('blender'):
+            print('SETUP: this Python cannot export: no bpy and no blender on PATH (README, Setup step 5)')
+        if not args.export_only:
+            compiler, game = find_compiler(), find_game()
+            print(f'COMPILER {compiler}' if compiler else compiler_problem())
+            print(f'GAME {game}' if game else game_problem())
+        print(*(f'Would {action} {gun}' for gun in guns), sep='\n')
+        print(f'{len(guns)} guns selected')
+        flags = ' --export-only' if args.export_only else ' --compile-only' if args.compile_only else ''
+        print(f'nothing was run; next: PYTHON build_all_viewmodels.py{flags}{"".join(" " + gun for gun in args.guns)}')
+        return
+
+    blender, stage, export = None, 'EXPORT', None
+    try:
+        if not args.compile_only:
+            try:
+                export, scenes = open_export()
+                export.VERBOSE = args.verbose
+            except Exception as problem:
+                if worker:
+                    raise
+                blender = shutil.which('blender')
+                if not blender:
+                    no_bpy = isinstance(problem, ModuleNotFoundError) and problem.name == 'bpy'
+                    reason = ' '.join(str(problem).split())
+                    sys.exit(f'EXPORT FAILED: This Python ({sys.executable}) has no bpy and blender is not on PATH. '
+                             + (f'Run the build with the Python that has bpy: {BPY_VENV} build_all_viewmodels.py'
+                                if no_bpy and BPY_VENV.is_file() else
+                                'Run the build with a Python 3.13 that has bpy (python -m pip install bpy==5.2.3), '
+                                'or add Blender 5.2.3 or newer to PATH (README, Setup step 5)' if no_bpy else
+                                f'Cannot start the Blender export: {reason}. Check that Blender Source Tools 3.4.3 '
+                                'is installed (README, Setup)'))
+                print('Using blender on PATH to export (this Python cannot: ' + ' '.join(str(problem).split()) + ')',
+                      flush=True)
+        stage = 'COMPILE'
+        command = None if args.export_only else compile_command()
+        stage = 'EXPORT'
+        if blender:
+            result = subprocess.run([blender, '--background', '--python-exit-code', '1', '--python',
+                                     str(Path(__file__).resolve()), '--', '--export-only', *guns,
+                                     *(['--verbose'] if args.verbose else [])])
+            if result.returncode:
+                sys.exit(result.returncode)  # the export printed its own EXPORT FAILED line
+        elif not args.compile_only:
+            export_guns(export, scenes, guns)
+            export.print_summary()
+        stage = 'COMPILE'
+        for gun in guns if command else ():
+            if args.compile_only:
+                print(f'Compiling {gun}', flush=True)
+            try:
+                subprocess.run([*command, *(['--verbose'] if args.verbose else []), *(f'{team}_{gun}' for team in TEAMS)],
+                               check=True)
+            except OSError as problem:
+                raise RuntimeError(f'{gun} compile failed: {problem}') from problem
+            except subprocess.CalledProcessError as problem:
+                raise RuntimeError(f'{gun} compile failed (exit code {problem.returncode})') from problem
+    except Exception as problem:
+        if export:
+            export.discard_new()
+        sys.exit(f'{stage} FAILED: {problem}')
+    if not worker:
+        print(f'Finished {action} for {len(guns)} guns')
+
+
+if __name__ == '__main__':
+    main()
