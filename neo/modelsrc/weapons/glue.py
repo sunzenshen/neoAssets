@@ -18,8 +18,9 @@ Every export then rebuilds viewmodels_post_export.blend, a preview of the glued 
 composites.txt (also those not exported this run, from their SMDs on disk), unless its inputs are unchanged. Each
 scene there carries both teams' preview meshes, like viewmodels.blend.
 A family variant (a gun whose .qc includes another gun's ../jinrai_BASE/glued.qci, such as the ZR68-S with the ZR68C)
-compiles the base's glued clips: its phases file is filled from the base's composites.txt with the base's markers,
-overridden by its own (its shipped reload's step markers); the export fails if that moves a join.
+compiles the base's glued clips and uses the base's phases file. Its markers (its shipped reload's step markers)
+override the base's; the export fails if that moves a join or changes a time in the base's file. A variant with
+a phases file of its own (the ZR68-S) has it filled from the base's composites.txt and those merged markers.
 """
 from pathlib import Path
 from typing import NamedTuple
@@ -43,7 +44,7 @@ def after_export(folder, scene):
 
 
 def after_variant(folder, base, markers, base_markers):
-    """Fill a family variant's phases file from its base's glued clips."""
+    """Fill a family variant's own phases file from its base's glued clips, or check the base's file against them."""
     fill_phases(folder, *variant_times(folder, base, markers, base_markers), base=base)
 
 
@@ -239,8 +240,11 @@ def check_resume_rows(phases, joins, sources):
 
 def fill_phases(folder, times, joins, sources, base=None):
     """Set every ammo/sound time in the weapon's ReloadPhases file from the markers. A family variant's glued clips
-    are in its base's anims/."""
+    are in its base's anims/. A variant without a file of its own checks the base's file instead of writing it."""
     path = folder.parents[2] / 'scripts' / ('weapon_%s_reload_phases.txt' % folder.name.partition('_')[2])
+    shared = base and not path.is_file()
+    if shared:
+        path = path.with_name('weapon_%s_reload_phases.txt' % base.name.partition('_')[2])
     if not path.is_file():
         return
     text = path.read_text(encoding='ascii')
@@ -258,6 +262,11 @@ def fill_phases(folder, times, joins, sources, base=None):
     for (start, end), seconds in sorted(changes, reverse=True):
         text = text[:start] + seconds + text[end:]
     check_ready([folder] + ([base] if base else []), path, text)
+    if shared:
+        if text != path.read_text(encoding='ascii'):
+            raise RuntimeError('%s: variant markers give other times than %s: give the variant its own phases file' % (
+                folder.name, path.name))
+        return
     path.write_text(text, encoding='ascii', newline='\n')
     print('PHASES', path.name, '\n' + text)
 

@@ -1,4 +1,4 @@
-// MX ReloadPhases (sv_neo_reload_experimental), included by neo's scripts/weapon_mx.txt through #base.
+// MX ReloadPhases (sv_neo_reload_experimental), included by neo's scripts/weapon_mx.txt and weapon_mx_silenced.txt through #base.
 // Per viewmodel sequence and reload step: when the step's ammo counts ("ammo") and when each of its sounds first
 // hits ("sound"), in seconds from the sequence start. export_viewmodels.py sets every time from the timeline
 // markers in the .blend. "resume" names the sequence the draw plays when a switch interrupts the reload after the

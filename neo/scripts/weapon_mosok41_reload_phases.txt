@@ -1,4 +1,4 @@
-// M41 ReloadPhases (sv_neo_reload_experimental), included by neo's scripts/weapon_m41.txt through #base.
+// M41 ReloadPhases (sv_neo_reload_experimental), included by neo's scripts/weapon_m41.txt, weapon_m41l.txt and weapon_m41s.txt through #base.
 // Per viewmodel sequence and reload step: when the step's ammo counts ("ammo") and when each of its sounds first
 // hits ("sound", "sound2"), in seconds from the sequence start. export_viewmodels.py sets every time from the
 // timeline markers in the .blend. "resume" names the sequence the draw plays when a switch interrupts the reload
