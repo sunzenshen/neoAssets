@@ -30,8 +30,8 @@ options:
 * Set **Export Path** to `//` to write beside the Blender project.
 * Set **Export Format** to SMD.
 * Set **Engine Path** to the local `studiomdl.exe` location in Source SDK Base 2013 Multiplayer. (e.g. `C:\Program Files (x86)\Steam\steamapps\common\Source SDK Base 2013 Multiplayer\bin\`)
-* Set the armature's **Action Selection** to **Slot Filter** to export every animation slot.
-  The default first option, **Current Action Slot**, exports only the selected slot.
+* Set the armature's **Action Selection** to **Slot Filter** to export every animation slot (these are Blender Source Tools'
+  option names). The default first option, **Current Action Slot**, exports only the selected slot.
 * For animation-only changes, leave mesh export disabled.
 
 Then click **Export** in that panel and pick **Scene export**.
