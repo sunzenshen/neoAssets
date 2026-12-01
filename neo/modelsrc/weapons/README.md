@@ -40,7 +40,7 @@ A glossary: look a word up when you meet it. A run prints `Python: PATH, bpy VER
 | `.qc`, `.qci` | the compile script of a model (one per team), and a file of lines that scripts include. |
 | shipped | a slot or clip that came from the original game. The export keeps its SMD unchanged (see Exporting animations). |
 | authored | a slot made here, such as `idletolowempty`. Edit it freely. |
-| marker | a named flag on the Blender timeline. The export ignores markers; they label the steps of a clip, and **Frame range to slot** lists them. |
+| marker | a named flag on the Blender timeline. Markers are notes on the scene timeline: the scene holds one list for all slots (for example `Slide release starts`). A marker named `SLOT:step` belongs to SLOT, and **Frame range to slot** lists those only. The export ignores markers. |
 | `PACE WARN` | an export line that says a new slot moves a bone faster than the shipped clips do (see Exporting animations). |
 | ROM | range of motion: the limits on each bone (see Range-of-motion limits). `rom_widen.json` lists the widened limits. |
 | Viewmodel panel | the sidebar tab that `viewmodel_tools.py` adds to Blender (see Change an animation). |
@@ -119,7 +119,8 @@ To make a step of a clip start earlier or later, or last longer. Shipped slots (
 `--edit-shipped` export in step 7; the steps are the same for an authored slot.
 
 1. Pick the scene and the slot (Change an animation, step 2). Click **Frame range to slot**: the terminal lists the
-   slot's frames and markers.
+   slot's frames and the markers named `SLOT:...`. The timeline shows every marker of the scene, also the ones of
+   other slots; look at their frames to find the step.
 2. In the Dope Sheet, set the current frame to where the step starts. Choose **Select > After Current Frame** to select every key from
    there on, or box-select only the keys of the step.
 3. Move the selected keys: press `G`, type the number of frames (`2` is two frames later, `-2` two earlier) and press
@@ -136,7 +137,9 @@ To make a step of a clip start earlier or later, or last longer. Shipped slots (
    `--edit-shipped` for an authored slot). The length of the clip is from its first key to its last key; the `.qc`
    plays the whole SMD, so it needs no edit when the clip gets longer or shorter. A reload time that the game keeps
    in a weapon script or in code is not changed by the export.
-8. Read `SHIPPED CHANGED` (the length, the frames and the biggest move) and any `PACE WARN` (Exporting animations).
+8. Read `SHIPPED CHANGED` (the length, the frames and the biggest move) and the `PACE` line (Exporting animations). The old
+   and new clips are compared on the same frame numbers, so after a retime every later frame differs and the move and
+   turn are large. Judge a retime by `length N -> M frames` and the frames.
 
 ## Never edit
 
@@ -342,8 +345,10 @@ A no-op export of all guns prints about 6 lines, in this order:
 - `Python: PATH, bpy VERSION`: once, first.
 - `ROM CHECK (range of motion) N projects, no clamped pose`: once. The range-of-motion check passed.
 - `EXPORTED PROJECT N animation SMD files, UNCHANGED`: one line per gun. After an edit it says
-  `M CHANGED (reload.smd, ...)` and names the SMDs that changed.
-- Warnings, each with the fix: `PACE WARN`.
+  `M CHANGED (reload.smd, ...)` and names the SMDs that changed. `UNCHANGED` means the SMDs equal the files on disk,
+  not the repository: a run after an edit says `UNCHANGED in this run; uncommitted changes from an earlier run: FILES`.
+- `PACE ok GUN slot SLOT` for each slot this run wrote differently, or `PACE WARN` with the fix. A slot this run did not
+  change prints no line; `--verbose` shows the check ran for it.
 - `Files to commit:` lists every file under `neo/modelsrc/weapons` and `neo/scripts` that git shows as changed or new
   (this run's and earlier ones), or `Nothing changed` says there is none.
 - `Finished export for N guns` (`1 gun`) is the success signal.
@@ -367,7 +372,7 @@ report of a click.
 
 | button | lines |
 | :-- | :-- |
-| Frame range to slot | `RANGE SLOT f0-32; markers: reload:1_unload f20, ...` |
+| Frame range to slot | `RANGE reload f0-63; markers: none`, or `markers: reload:STEP f20, ...` for markers named `reload:STEP` |
 | Check slot | `CHECK jinrai_tachi SLOT: no clamped pose`, or one `CLAMP ...` line per clamped bone and `N clamped bones selected: ...` |
 | Free selected bones | `FREED BONES: key the pose, then Widen to this slot` |
 | Widen to this slot | `WIDENED BONES for GUN/SLOT; rom_widen.json and rom_spec.json rewritten; N clamps left. Save the file.` |

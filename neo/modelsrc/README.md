@@ -17,7 +17,7 @@ set up the tools (Windows included), change an animation, export, compile, and s
 
 Run `python build_all_viewmodels.py` from `neo/modelsrc/weapons` after saving to export and compile all viewmodels.
 For advanced single-gun exports, use `export_viewmodels.py` or **Export gun** in the Viewmodel panel. The viewmodel
-exporter performs these checks and writes these files:
+exporter does the following:
 
 * It checks the range-of-motion limits of the rigs and stops when a key is outside a limit.
 * It keeps the shipped clips unchanged and stops when one would change.

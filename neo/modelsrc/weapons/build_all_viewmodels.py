@@ -155,7 +155,7 @@ def main():
             print(f'GAME {game}' if game else game_problem())
             compile_problem = not (compiler and game)
         print(*(f'Would {action} {gun}' for gun in guns), sep='\n')
-        print(f'{len(guns)} guns selected')
+        print(f'{len(guns)} gun{"" if len(guns) == 1 else "s"} selected')
         flags = ' --export-only' if args.export_only else ' --compile-only' if args.compile_only else ''
         flags += ' --edit-shipped' if args.edit_shipped else ''
         if export_problem:

@@ -148,7 +148,10 @@ def print_summary():
     if not changed:
         print('Nothing changed')
         return
-    if len(changed) > len(ran):
+    if changed and not ran:
+        print('UNCHANGED in this run; uncommitted changes from an earlier run: %s' % ', '.join(
+            path.relative_to(root).as_posix() for path in sorted(changed)))
+    elif len(changed) > len(ran):
         print('The list below is every changed file in the repo, not only this run\'s; the undo lines cover this run\'s files only.')
     print('Files to commit:')
     for path in sorted(changed):
@@ -337,11 +340,12 @@ def pace_measures(bone, parent, seen):
     return 'gun part', [('shift', 'u/f on the gun', PACE_FLOOR), ('turn', 'deg/f on the gun', PACE_TURN_FLOOR)]
 
 
-def check_pace(folder, authored, edited=None):
+def check_pace(folder, authored, edited=None, touched=()):
     """Warn when an authored or edited shipped slot moves a bone faster than every shipped non-fire, non-melee clip of
     the project. The yardstick holds the old clip of an edited slot, so its own old speed is not a warning.
     edited maps a slot to the bytes of its SMD before the edit. A warning does not fail the export: compare the
-    motion with the shipped clip it imitates."""
+    motion with the shipped clip it imitates. A slot in touched (written differently by this run) always prints a
+    result line, so silence never means "not checked"."""
     anims = folder / 'anims'
     edited = edited or {}
     envelope = {}
@@ -374,6 +378,12 @@ def check_pace(folder, authored, edited=None):
                 found.append((excess, bone, frame, '%s "%s" f%d-%d: %.2f %s, shipped peak %.2f in %s (+%d %%)' % (
                     role, bone, frame - 1, frame, peak, unit, limit, source, excess)))
         if not found:
+            line = 'PACE ok %s slot %s%s: no bone moves faster than the shipped clips' % (
+                folder.name, slot, ' (edited shipped slot)' if slot in edited else '')
+            if slot in touched or slot in edited:
+                print(line)
+            else:
+                detail(line)
             continue
         warned += 1
         worst = max(found)
@@ -461,6 +471,8 @@ def smd_change(old, new):
             gap, bone, time = biggest[kind]
             if gap > SHIPPED_TOLERANCE:
                 notes.append('biggest %s: %.3g %s ("%s", frame %s)' % (kind[:-1], gap, unit, bone, time))
+        if len(differ) > 1:
+            notes.append('a retime shifts poses in time, so large moves and turns are normal; judge by the length and the frames')
     return '; '.join(notes) if notes else None
 
 
@@ -560,7 +572,8 @@ def export_project(folder, scene, allow_shipped=False):
         glue.after_export(folder, scene)
     shipped = shipped_slots(folder)
     check_pace(folder, [path.stem for path in expected if path.stem not in shipped],
-               {path.stem: old for path, old in changed.items()})
+               {path.stem: old for path, old in changed.items()},
+               {path.stem for path in expected if file_state(path) == 'CHANGED'})
 
 
 if __name__ == '__main__':
