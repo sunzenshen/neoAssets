@@ -507,9 +507,9 @@ sound marker earlier.
 ## Chamber tracking for pistols (MilSO, Tachi)
 
 The MilSO and the Tachi keep their shipped `reload` and `reloadempty` and get no glued clips. Each scene carries two
-markers, `reloadempty:3_cycle` and `reload:3_cycle`, at the ammo credit (see Terms; the clip's end minus the script's
-`ReloadReadyBeforeEnd`: MilSO f50, Tachi f52), and the export writes `weapon_milso_reload_phases.txt` and
-`weapon_tachi_reload_phases.txt` from them: the time the chamber holds a round. They have no resume clip (see Reload resume animations). A switch after the credit then keeps the chambered round instead of replaying `reloadempty`.
+markers, `reloadempty:3_cycle` and `reload:3_cycle`, at the ammo time (see Terms; today the game counts the round
+a short fixed time before the clip ends: MilSO f50, Tachi f52), and the export writes `weapon_milso_reload_phases.txt` and
+`weapon_tachi_reload_phases.txt` from them: the time the chamber holds a round. They have no resume clip (see Reload resume animations). A switch after the ammo time then keeps the chambered round instead of replaying `reloadempty`.
 
 ## Reload resume for the Kyla
 
