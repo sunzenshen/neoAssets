@@ -32,7 +32,8 @@ import bpy
 bl_info = {'name': 'Viewmodel tools (NT;RE)', 'blender': (5, 2, 0), 'category': 'Animation',
            'location': '3D Viewport > Sidebar > Viewmodel'}
 
-RESULT_LINES = ('ROM CHECK', 'EXPORTED', 'KEPT', 'SHIPPED', 'PACE', 'EXPORT FAILED', '  ')
+RESULT_LINES = ('ROM CHECK', 'EXPORTED', 'KEPT', 'SHIPPED', 'PACE', 'EXPORT FAILED', 'CLEANUP', 'Files to commit',
+                'Nothing changed', '  ')
 TEAM_KEY = 'team'  # custom property merge_teams.py sets on each team's preview collection
 KIND_CACHE = {}  # (project, slot) -> kind text; the .qc files do not change while Blender runs
 

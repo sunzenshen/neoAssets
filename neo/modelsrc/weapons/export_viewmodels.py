@@ -22,11 +22,21 @@ a bone more than 10 % faster than any of them: hands and the gun by world speed 
 by their local turn, parts on the gun by their motion on the gun. Bones that move no vertex of reference.smd (Dummy01,
 Muzzle, ...) are skipped. A warning does not fail the export.
 viewmodels.blend is never saved.
+Each EXPORTED line says CHANGED or UNCHANGED against the files as they were before the run. The run ends with "Files to commit:" (the files it changed or created) or
+"Nothing changed". A failure prints one line that starts with EXPORT FAILED; a CLEANUP line before it lists the new
+files the failed run had written and removed (files it rewrote stay). The output keeps one line per gun, the
+warnings and every change. Add --verbose after the projects to print the rest: the Blender and Source Tools lines, the
+checks that passed (PACE, KEPT).
 """
+from contextlib import contextmanager
 from pathlib import Path
+import ctypes
 import math
+import os
 import re
+import shlex
 import sys
+import tempfile
 
 import bpy
 from mathutils import Euler
@@ -41,6 +51,101 @@ else:
 
 SOURCE = 'viewmodels.blend'
 FPS = 30
+VERBOSE = '--verbose' in sys.argv
+QUIET_TAIL = 15  # lines of Source Tools output shown when a hidden step fails
+BEFORE = {}  # each file this run may write -> its bytes before the run's first write (None: a new file)
+
+
+def detail(text):
+    """A line that says everything is in order: only --verbose prints it."""
+    if VERBOSE:
+        print(text)
+
+
+@contextmanager
+def quiet():
+    """Hide what Blender and Source Tools print, unless --verbose. If the block fails, show the last lines of it."""
+    if VERBOSE:
+        yield
+        return
+    libc = ctypes.CDLL(None)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    libc.fflush(None)
+    saved = os.dup(1), os.dup(2)
+    log = tempfile.TemporaryFile()
+    os.dup2(log.fileno(), 1)
+    os.dup2(log.fileno(), 2)
+    try:
+        yield
+    except BaseException:
+        sys.stdout.flush()
+        libc.fflush(None)
+        log.seek(0)
+        output = log.read().decode(errors='replace').splitlines()[-QUIET_TAIL:]
+        os.dup2(saved[0], 1)
+        os.dup2(saved[1], 2)
+        print('\n'.join(output))
+        raise
+    finally:
+        sys.stdout.flush()
+        libc.fflush(None)
+        os.dup2(saved[0], 1)
+        os.dup2(saved[1], 2)
+        os.close(saved[0])
+        os.close(saved[1])
+        log.close()
+
+
+def remember(path):
+    """Call before writing path: the run compares the file with this copy."""
+    BEFORE.setdefault(path, path.read_bytes() if path.is_file() else None)
+
+
+def file_state(path):
+    """CHANGED or UNCHANGED against the bytes before the run."""
+    return 'UNCHANGED' if path.is_file() and path.read_bytes() == BEFORE[path] else 'CHANGED'
+
+
+def discard_new():
+    """After a failed run: delete the files it created, so a failure leaves no half-done export. Files it rewrote stay
+    (git status shows them). Print one line when it removed any."""
+    gone = [path for path, old in BEFORE.items() if old is None and path.is_file()]
+    for path in gone:
+        path.unlink()
+    if gone:
+        print('CLEANUP removed %d new files this run had written (%s). Files it rewrote stay: run git status' % (
+            len(gone), ', '.join(path.name for path in gone)))
+
+
+def print_summary():
+    """The end of a run: the files to commit, each relative to the repository."""
+    changed = sorted(path for path in BEFORE if file_state(path) == 'CHANGED' and path.is_file())
+    if not changed:
+        print('Nothing changed')
+        return
+    print('Files to commit:')
+    for path in changed:
+        print('  %s%s' % (path.relative_to(Path(__file__).resolve().parents[3]).as_posix(),
+                          ' (new)' if BEFORE[path] is None else ''))
+    print('Also commit viewmodels.blend if you saved it, and the compiled models if you compiled.')
+    print(*undo_lines(Path(__file__).resolve().parents[3], [path for path in changed if BEFORE[path] is not None],
+                      [path for path in changed if BEFORE[path] is None]), sep='\n')
+
+
+def undo_lines(root, rewritten, created):
+    """The commands that undo a run: git puts back the files it rewrote; checkout does not remove the files it created
+    (untracked), so `git clean` deletes those by name. Paths are relative to the repository root. Return the lines."""
+    def names(paths):
+        return ' '.join(shlex.quote(path.relative_to(root).as_posix()) for path in paths)
+
+    lines = []
+    if rewritten:
+        lines.append('To undo this run: git -C %s checkout -- %s' % (shlex.quote(str(root)), names(rewritten)))
+    if created:
+        lines.append('%s the new files (checkout leaves them): git -C %s clean -f -- %s' % (
+            'Then delete' if rewritten else 'To undo this run, delete', shlex.quote(str(root)), names(created)))
+    return lines
 
 
 def read_frames(path):
@@ -81,7 +186,7 @@ def read_markers(scene):
 
 
 def project_rig(scene):
-    """The scene's rig, failing unless it holds the project's own action."""
+    """The scene's rig, failing unless it holds the project's own action and every slot of it has keys."""
     if scene.name.startswith('nsf_'):
         raise RuntimeError('Scene %s: NSF projects have no scene since the team merge; export jinrai_%s' % (
             scene.name, scene.name[4:]))
@@ -94,6 +199,7 @@ def project_rig(scene):
         raise RuntimeError('Scene %s: rig %s has action %s but needs %s. In Blender, select the rig, open '
                            'Dope Sheet > Action Editor and pick %s, then save; or use File > Revert' % (
                                scene.name, rig_name, action.name if action else 'none', action_name, action_name))
+    check_keyed(scene, action)
     return rig
 
 
@@ -105,14 +211,25 @@ def check_images():
         raise RuntimeError('Missing preview images: ' + ', '.join(missing))
 
 
-def check_limits(scenes):
+def check_keyed(scene, action):
+    """Fail on a slot with no keys: Source Tools cannot export it."""
+    strip = action.layers[0].strips[0] if action.layers and action.layers[0].strips else None
+    for slot in action.slots:
+        bag = strip.channelbag(slot) if strip else None
+        if bag is None or not len(bag.fcurves):
+            raise RuntimeError('Slot %s of %s has no keys. In the Action Editor pick the slot, select every bone and '
+                               'press I to key it on every frame, or delete the slot' % (slot.name_display, scene.name))
+
+
+def check_limits(scenes, summary=True):
     """Fail when a range-of-motion limit clamps a keyed pose: the SMD would not show what the viewport shows."""
     clamps = [rom_limits.clamp_text(scene.name, clamp) for scene in scenes for clamp in rom_limits.find_clamps(scene)]
     if clamps:
         raise RuntimeError('Range-of-motion limits clamp %d keyed poses. Fix the keys, or if the pose is meant, widen '
                            'the limit (an entry in rom_widen.json, then rom_limits.py spec and apply):\n  %s' % (
                                len(clamps), '\n  '.join(clamps)))
-    print('ROM CHECK', len(scenes), 'projects, no clamped pose')
+    if summary:
+        print('ROM CHECK (range of motion)', len(scenes), 'projects, no clamped pose')
 
 
 PACE_MARGIN = 1.10  # an authored slot may move a bone up to 10 % faster than any shipped non-fire clip does
@@ -221,7 +338,10 @@ def check_pace(folder, authored):
                       'move over more frames if it reads too fast' % (
                           folder.name, slot, role, bone, frame - 1, frame, peak, unit, limit, source,
                           round(100 * (peak / max(limit, floor) - 1))))
-    print('PACE', folder.name, len(authored), 'authored slots,', warned, 'warnings')
+    if warned:
+        print('PACE', folder.name, len(authored), 'authored slots,', warned, 'warnings')
+    else:
+        detail('PACE %s %d authored slots, 0 warnings' % (folder.name, len(authored)))
 
 
 SHIPPED_TOLERANCE = 2e-6  # Blender's float round-off in the printed SMD digits (the Tachi drift is 1e-6)
@@ -259,7 +379,7 @@ def guard_shipped(folder, before, allow):
         change = smd_change(old.decode('ascii'), new.decode('ascii'))
         if change is None:
             path.write_bytes(old)
-            print('KEPT %s/anims/%s (round-off only)' % (folder.name, path.name))
+            detail('KEPT %s/anims/%s (round-off only: the old file was put back)' % (folder.name, path.name))
             continue
         changed.append((path, old, change))
     if not changed:
@@ -292,14 +412,16 @@ def copy_shipped(folder, changed):
     compiled = shipped_slots(partner)
     for path in changed:
         if path.stem in compiled:
+            remember(partner / 'anims' / path.name)
             (partner / 'anims' / path.name).write_bytes(path.read_bytes())
             print('SHIPPED CHANGED %s/anims/%s (copied from %s)' % (partner.name, path.name, folder.name))
 
 
 def open_scenes(path, keep=None):
     """Open the source file; with keep, drop the other scenes so Source Tools exports the kept one."""
-    bpy.ops.wm.open_mainfile(filepath=str(path))
-    bpy.ops.preferences.addon_enable(module='io_scene_valvesource')
+    with quiet():
+        bpy.ops.wm.open_mainfile(filepath=str(path))
+        bpy.ops.preferences.addon_enable(module='io_scene_valvesource')
     if keep is None:
         return bpy.data.scenes
     for scene in list(bpy.data.scenes):
@@ -319,20 +441,25 @@ def export_project(folder, scene, allow_shipped=False):
                 for slot in armature.animation_data.action.slots]
     previous = {path: path.stat().st_mtime_ns if path.exists() else None
                 for path in expected}
+    for path in expected:
+        remember(path)
     before = {path: path.read_bytes() for path in (folder / 'anims' / (slot + '.smd') for slot in shipped_slots(folder))
               if path.is_file()}
     name = scene.name
-    result = bpy.ops.export_scene.smd(export_scene=True)
-    scene = bpy.data.scenes[name]  # the export replaces the scene's Python object
-    if result != {'FINISHED'}:
-        raise RuntimeError('Source Tools export failed: ' + str(result))
+    with quiet():
+        result = bpy.ops.export_scene.smd(export_scene=True)
+        scene = bpy.data.scenes[name]  # the export replaces the scene's Python object
+        if result != {'FINISHED'}:
+            raise RuntimeError('Source Tools export failed: ' + str(result))
     if any(not path.is_file() or path.stat().st_mtime_ns == previous[path]
            for path in expected):
         raise RuntimeError('Source Tools did not freshly export every expected SMD')
     if reference.read_bytes() != reference_bytes:
         raise RuntimeError('The preview mesh must not overwrite reference.smd')
     changed = guard_shipped(folder, before, allow_shipped)
-    print('EXPORTED', scene.name, len(expected), 'animation SMD files; reference retained')
+    moved = [path.name for path in expected if file_state(path) == 'CHANGED']
+    print('EXPORTED %s %d animation SMD files, %s' % (
+        scene.name, len(expected), '%d CHANGED (%s)' % (len(moved), ', '.join(moved)) if moved else 'UNCHANGED'))
     copy_shipped(folder, changed)
     if glue:
         glue.after_export(folder, scene)
@@ -344,7 +471,7 @@ if __name__ == '__main__':
     root = Path(__file__).resolve().parent
     projects = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     allow_shipped = EDIT_SHIPPED in projects
-    projects = [project for project in projects if project != EDIT_SHIPPED]
+    projects = [project for project in projects if project not in (EDIT_SHIPPED, '--verbose')]
     if not projects:
         raise RuntimeError('List the projects to export after --')
     try:
@@ -364,6 +491,8 @@ if __name__ == '__main__':
             export_project(root / project, open_scenes(root / SOURCE, keep=project), allow_shipped)
         if glue:
             glue.build_post_export(root)
-    except RuntimeError as problem:
-        print('EXPORT FAILED:', problem)
+        print_summary()
+    except Exception as problem:
+        discard_new()
+        print('EXPORT FAILED:', problem if isinstance(problem, RuntimeError) else '%s: %s' % (type(problem).__name__, problem))
         sys.exit(1)
