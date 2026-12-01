@@ -593,6 +593,9 @@ The export fails when a resume's table lists step N or earlier.
 
 ### Add a resume clip
 
+Every gun with sound pieces already has its resume clips, so there is nothing to practice on: use this procedure
+for a new gun, or for a gun that gets new sound pieces.
+
 Check these gates before you start:
 
 1. **A gun with no sound pieces needs a developer: stop.** A resume clip plays only sound pieces
