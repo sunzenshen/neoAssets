@@ -34,9 +34,9 @@ import bpy
 bl_info = {'name': 'Viewmodel tools (NT;RE)', 'blender': (5, 2, 0), 'category': 'Animation',
            'location': '3D Viewport > Sidebar > Viewmodel'}
 
-RESULT_LINES = ('ROM CHECK', 'EXPORTED', 'KEPT', 'SHIPPED', 'PACE', 'EXPORT FAILED', 'PHASES', 'FAMILY', 'CLEANUP',
-                'Files to commit', 'Nothing changed', 'To go back', 'Then delete', 'UNCHANGED in this run',
-                'The list below', '  ')
+RESULT_LINES = ('ROM CHECK', 'EXPORTED', 'KEPT', 'SHIPPED', 'PACE', 'EXPORT FAILED', 'GLUED WARN', 'PHASES',
+                'RESUME WARN', 'FAMILY', 'CLEANUP', 'Files to commit', 'Nothing changed', 'To go back', 'Then delete',
+                'UNCHANGED in this run', 'The list below', '  ')
 TEAM_KEY = 'team'  # custom property merge_teams.py sets on each team's preview collection
 VARIANT_KEY = 'variant'  # custom property variant_preview.py sets on each gun collection of a family base scene
 NOTE_KEY = 'variant_note'  # text variant_preview.py adds beside a gun name ("game default")

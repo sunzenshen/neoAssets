@@ -178,9 +178,9 @@ To retime a reload step (the moment the ammo counter changes, or a sound starts)
    | `STEP.sound` | `sound`: the step's first sound starts |
    | `STEP.sound2` | `sound2`: the step's second sound starts |
 
-4. Save and export. The export prints `PHASES ... CHANGED` and the new text of the phases file.
+4. Save and export. The export prints `PHASES ... CHANGED` and one `old -> new` line for each time that moved.
    The sound times of the step do not move with its marker (next paragraph).
-5. Check: the time changed by the frames moved / 30 (3 frames: +0.100 s), then play the reload in game with
+5. Check: the `old -> new` change is the frames moved / 30 (3 frames: +0.100 s), then play the reload in game with
    `sv_neo_reload_experimental 1`.
 
 Sound markers (`.sound`, `.sound2`) do not move with the step marker: move each one too. A variant with its own
@@ -456,7 +456,8 @@ For example, `drawunloaded_reload drawunloaded reload@1_unload-` writes
 `anims/drawunloaded_reload.smd`: all of the `drawunloaded` slot, then `reload` from the frame after
 the marker `reload:1_unload.join` to its end. Across each join, the last 3 frames of the previous part are eased onto the pose the
 next part continues from (`blend=N` at the end of the line sets the count). The export fails if the gap
-exceeds 0.5 units or 2 degrees; its `SEAM` line gives the gap and the limit. A failed seam prints `SEAM TOO FAR`.
+exceeds 0.5 units or 2 degrees; its `SEAM` line gives the gap and the limit. A failed seam prints `SEAM TOO FAR`
+with the slot, the marker and the frame to pose (see Add a resume clip).
 
 A composite has no slot or action in Blender, so it is not in the action browser: it is an export output, like the
 compiled model. Do not edit its SMD; edit the slots it is made of and export again.
@@ -472,10 +473,14 @@ A no-op export of all guns prints about 25 lines, in this order:
   not the repository: a run after an edit says `UNCHANGED in this run; the files below are uncommitted changes from
   an earlier run`.
 - After an edit that moves a glued clip: `SEAM NAME seam gap ...: ok, limit 0.5 u / 2 deg`, `COMPOSED NAME N frames
-  CHANGED (84 -> 90 frames, or poses changed)`, then `PHASES FILE CHANGED` and the new text of the file.
+  CHANGED (84 -> 90 frames, or poses changed)`, then `PHASES FILE CHANGED (times in seconds)` and one line per time
+  that moved, such as `drawunloaded_reload 2_load ammo: 1.400 -> 1.500`.
 - `PACE ok PROJECT slot SLOT` for each slot this run wrote differently, or `PACE WARN` with the fix. A slot this run
   did not change prints only its `PACE WARN`; `--verbose` shows the check ran for it.
-- A `FAMILY WARN` comes with its fix, as `PACE WARN` does.
+- Warnings, each with the fix: `GLUED WARN FILE does not include glued.qci ...` (add the `$include` line it names),
+  `PHASES WARN marker SLOT:STEP has no row in FILE ...` (add the row or delete the marker), `RESUME WARN FILE: the
+  resume clip NAME has no sound rows ...` (the clip plays silent: add the sound rows), `RESUME WARN ... row STEP
+  sound_name NAME has no wav at PATH` (add the wav, see Sound pieces) and `FAMILY WARN`.
 - `FAMILY NOTE VARIANT has its own phases file and markers ...`: a base-gun change did not move the variant (see
   Change an animation).
 - `Files to commit:` lists every file under `neo/modelsrc/weapons` that git shows as changed or new
@@ -582,6 +587,80 @@ The export fails when a resume's table lists step N or earlier.
 - A sequence ends where the gun can fire: the export fails if one of its sounds plays past its last frame. A clip
   that keeps moving after both hands are at rest is trimmed in its source slot; there is no marker for it.
 
+### Add a resume clip
+
+Check these gates before you start:
+
+1. **A gun with no sound pieces needs a developer: stop.** A resume clip plays only sound pieces
+   (`neo/sound/weapons/GUN/GUN_reload_*.wav`), and the sound script entries are a developer's job (Sound pieces). The
+   Tachi and the MilSO have none. The step needs a sound piece for a later step too: a clip after the last step plays
+   silent.
+2. **Ask before you build one for a pistol.** The Kyla is the only pistol with a resume clip (see Reload resume for the
+   Kyla). On the Tachi and the MilSO it is untested; the Kyla has no step after `2_load`.
+3. **A gun in a family needs none of it.** Its base gun authors the clips (Gun families).
+4. **The step is a row of `reload` in the phases file** with no `"resume"` yet.
+
+Valid targets today: `aa13`, `jitte`, `mosok41`, `mpn`, `mx`, `pz`, `srm`, `srs`, `zr68c`, `zr68l`, each after
+`2_load`. No gun has such a clip yet, and none is tested in the game: ask a developer first if the clip should exist.
+Every gun with sound pieces already has its `1_unload` clip.
+
+The clip is named `drawunloaded_reload` after `1_unload` and `drawunloaded_STEP_reload` after another step (such as
+`drawunloaded_2_load_reload`); its slot is `drawunloaded` or `drawunloaded_STEP`.
+
+Then, for a gun with sound pieces and a step STEP (such as `1_unload`):
+
+1. In Blender, make the draw slot `drawunloaded` (for a step other than `1_unload`: `drawunloaded_STEP`). The clicks,
+   in the scene `jinrai_GUN`, with the rig `jinrai_GUN_rig` selected:
+   1. Open Dope Sheet > Action Editor. Pick the slot `draw` in the **Slot** dropdown (Working in Blender, step 2).
+      Select all keys (A in the dope sheet) and copy them (Key > Copy, or Ctrl+C).
+   2. Click the new-slot button next to the **Slot** dropdown and name the slot `drawunloaded`. It starts empty and
+      is the active slot. Go to frame 0, then paste (Key > Paste, or Ctrl+V). The pasted keys are your start.
+   3. Edit the poses until the draw ends in the unloaded hold. Keep a key on every bone on every frame (select all
+      bones in Pose Mode and press I on each frame you change): an empty slot fails the export.
+   4. Place the step marker `reload:STEP`, and `reload:STEP.join` if the join is elsewhere (Working in Blender, step 4).
+   5. Match the pose at the end. Pick the `reload` slot and go to the join frame (the `.join` marker's frame, else the
+      step marker's). In Pose Mode select all bones and pick Pose > Copy Pose. Pick `drawunloaded`, go to its **last**
+      frame, pick Pose > Paste Pose, then key every bone (I). The export eases a gap up to 0.5 u / 2 deg over the
+      last 3 frames; a larger gap prints `SEAM TOO FAR`.
+   6. Save the file.
+
+   The new-slot button, the slot dropdown, Pose > Copy Pose, Pose > Paste Pose and pressing I are the controls this
+   file and the Viewmodel panel already name. The key copy and paste of clicks 1 and 2 are Blender's standard Dope Sheet
+   commands and were not checked in the GUI for this file: if Paste does nothing, select the bones first or key every
+   bone by hand as in click 3.
+2. Make four text edits. CLIP is the clip name and SLOT the draw slot of step 1; SOUND is the folder of the gun's sound
+   pieces (`zr68` for the ZR68C, see Sound pieces). The ZR68C files are the model to copy.
+   - `jinrai_GUN/composites.txt`: add the line `CLIP SLOT reload@STEP-`, such as
+     `drawunloaded_2_load_reload drawunloaded_2_load reload@2_load-`.
+   - `jinrai_GUN/glued.qci`: add the clip's `$sequence` line:
+
+     ```
+     $sequence "CLIP" "../jinrai_GUN/anims/CLIP.smd" fps 30 fadein 0.20 fadeout 0.20 node "0"
+     ```
+
+   - Both team `.qc` files (`jinrai_GUN/` and `nsf_GUN/`): end each with `$include "../jinrai_GUN/glued.qci"` if the
+     line is missing. Without it the clip is never compiled; `GLUED WARN` says so.
+   - `neo/scripts/weapon_GUN_reload_phases.txt`: add `"resume" "CLIP"` after the `"ammo"` value on the `STEP` row of
+     `reload`. Then add a table for the clip after the last table, with one row for each later step that has a sound
+     piece. Each time is the placeholder `1.0`; the export sets it. For example, after `2_load`:
+
+     ```
+     		"CLIP"
+     		{
+     			"3_cycle" { "ammo" "1.0" "sound" "1.0" "sound_name" "weapon_SOUND.reload_cycle" }
+     		}
+     ```
+
+   A new weapon also needs `#base "weapon_GUN_reload_phases.txt"` in its neo script (a developer). To undo these
+   edits, run `git -C REPO_ROOT checkout -- FILE ...` with the four file names.
+3. Place the sound markers the new rows name (`reload:STEP.sound`, see Markers and times) and check `sound_name` in the rows.
+4. Export and compile (Exporting animations, Compiling models). Look for `COMPOSED CLIP` and read the warnings.
+   - `EXPORT FAILED: ... names SLOT, which is no slot or earlier composite` means the slot is not in Blender yet: add
+     the slot (step 1 above), key it, save and export again. The text files of step 2 stay.
+   - `SEAM TOO FAR ...` names the slot, the marker and the frame: the last frame of the draw slot is not on the pose of
+     `reload` at the join. Redo the pose match in step 1, save and export again.
+   - `RESUME WARN ... has no wav` or `PHASES WARN` names the missing wav or row.
+
 ### What the Viewmodel panel prints
 
 Each button prints its lines in the terminal and reports the same text to Blender's status bar (the bottom edge; a
@@ -596,7 +675,7 @@ report of a click.
 | Widen to this slot | `WIDENED BONES for GUN/SLOT; rom_widen.json and rom_spec.json rewritten; N clamps left. Save the file.` |
 | Mute limits, Unmute | `MUTED jinrai_tachi` or `UNMUTED jinrai_tachi` |
 | Team, Variant | `TEAM nsf shown`, `GUN NAME shown` (status bar only) |
-| Export gun | the export's own lines (`EXPORTED`, `PHASES`, `FAMILY`, `PACE`, `SEAM`, `READY`, `CLEANUP`, `Files to commit:`, `Nothing changed`), then one verdict line. A failed export also prints its other lines in the terminal |
+| Export gun | the export's own lines (`EXPORTED`, `PHASES`, `RESUME WARN`, `FAMILY`, `PACE`, `GLUED WARN`, `SEAM`, `READY`, `CLEANUP`, `Files to commit:`, `Nothing changed`), then one verdict line. A failed export also prints its other lines in the terminal |
 
 The verdict of **Export gun** is the last line, so it is the status bar text. Success:
 `EXPORT jinrai_tachi done (exit code 0)`. Failure: `EXPORT FAILED: ...` in the terminal and a red pop-up, then the
@@ -617,7 +696,8 @@ that makes noise has its own short wav, a sound piece, cut from the gun's whole 
 3. Place the marker `reload:STEP.sound` (and `.sound2`) on the frame where the sound first hits (Markers and times).
 4. In the clip's table of the phases file, give the row `"sound"` and `"sound_name" "weapon_GUN.reload_STEP"`
    (`weapon_`, the sound folder name, a dot, then the wav name without the folder name and `.wav`). The export sets
-   the time and measures the wav to check that the clip outlasts the sound.
+   the time and measures the wav to check that the clip outlasts the sound. A row whose wav is missing prints
+   `RESUME WARN ... has no wav at PATH`.
 
 A developer must do one part: the sound script entries. Each piece needs an entry `weapon_GUN.reload_STEP` in
 `game/neo/scripts/game_sounds_weapons.txt` of the neo repo, with `"wave" ")weapons/GUN/GUN_reload_STEP.wav"` (copy

@@ -28,7 +28,7 @@ hands and the gun by world speed (the gun also by world turn), fingers by their 
 by their motion on the gun. Bones that move no vertex of reference.smd (Dummy01, Muzzle, ...) are skipped.
 A warning does not fail the export.
 viewmodels.blend is never saved. Each EXPORTED, COMPOSED and PHASES line says CHANGED or UNCHANGED against the file
-as it was before the run; a changed phases file prints its new text. The run ends with "Files to commit:" (every file
+as it was before the run; a changed phases file lists each time as old -> new. The run ends with "Files to commit:" (every file
 git shows as changed or new under neo/modelsrc/weapons, this run's and earlier ones) or "Nothing changed". A failure
 prints one line that starts with EXPORT FAILED; a CLEANUP line before it lists the new files the failed run had written
 and removed (files it rewrote stay). The output keeps one line per gun, the warnings and every change. Add --verbose
