@@ -1,6 +1,6 @@
 """Export the saved viewmodel animations and compile both teams' models.
 
-Run: PYTHON build_all_viewmodels.py [GUN ...] [--export-only] [--dry-run] [--verbose]
+Run: PYTHON build_all_viewmodels.py [GUN ...] [--export-only] [--edit-shipped] [--dry-run] [--verbose]
 PYTHON is the Python that has bpy (README, Setup). The first line of every run says which Python it is and whether it
 has bpy: "Python: PATH, bpy 5.2.3".
 An export ends with "Files to commit:" (the files it changed or created) or "Nothing changed", and a failure prints one
@@ -48,7 +48,7 @@ def open_export():
     return export, scenes
 
 
-def export_guns(export, scenes, guns):
+def export_guns(export, scenes, guns, edit_shipped=False):
     export.check_images()
     projects, checked = [], []
     for gun in guns:
@@ -66,7 +66,7 @@ def export_guns(export, scenes, guns):
     for project in projects:
         export.detail(f'Exporting {project.name}')
         try:
-            export.export_project(project, export.open_scenes(SOURCE, keep=project.name))
+            export.export_project(project, export.open_scenes(SOURCE, keep=project.name), edit_shipped)
         except Exception as problem:
             raise RuntimeError(f'{project.name}: {problem}') from problem
 
@@ -130,6 +130,8 @@ def main():
     stages = parser.add_mutually_exclusive_group()
     stages.add_argument('--export-only', action='store_true', help='Export animations without compiling')
     stages.add_argument('--compile-only', action='store_true', help='Compile the existing exports')
+    parser.add_argument('--edit-shipped', action='store_true', help='Keep an edit of a shipped slot (reload, draw, ...) '
+                        'instead of failing; both teams then get the edited clip (README, Exporting animations)')
     parser.add_argument('--verbose', action='store_true', help='Also print the checks that passed and the Blender and '
                         'Source Tools lines')
     parser.add_argument('--dry-run', action='store_true', help='List the selected work without loading Blender')
@@ -155,6 +157,7 @@ def main():
         print(*(f'Would {action} {gun}' for gun in guns), sep='\n')
         print(f'{len(guns)} guns selected')
         flags = ' --export-only' if args.export_only else ' --compile-only' if args.compile_only else ''
+        flags += ' --edit-shipped' if args.edit_shipped else ''
         if export_problem:
             print('nothing was run; next: run this with the Python of README Setup step 5')
         elif compile_problem:
@@ -169,6 +172,7 @@ def main():
             try:
                 export, scenes = open_export()
                 export.VERBOSE = args.verbose
+                export.RERUN = 'PYTHON build_all_viewmodels.py --export-only --edit-shipped {gun}'
             except Exception as problem:
                 if worker:
                     raise
@@ -191,11 +195,12 @@ def main():
         if blender:
             result = subprocess.run([blender, '--background', '--python-exit-code', '1', '--python',
                                      str(Path(__file__).resolve()), '--', '--export-only', *guns,
+                                     *(['--edit-shipped'] if args.edit_shipped else []),
                                      *(['--verbose'] if args.verbose else [])])
             if result.returncode:
                 sys.exit(result.returncode)  # the export printed its own EXPORT FAILED line
         elif not args.compile_only:
-            export_guns(export, scenes, guns)
+            export_guns(export, scenes, guns, args.edit_shipped)
             export.print_summary()
         stage = 'COMPILE'
         for gun in guns if command else ():
@@ -213,7 +218,7 @@ def main():
             export.discard_new()
         sys.exit(f'{stage} FAILED: {problem}')
     if not worker:
-        print(f'Finished {action} for {len(guns)} guns')
+        print(f'Finished {action} for {len(guns)} gun' + ('' if len(guns) == 1 else 's'))
 
 
 if __name__ == '__main__':

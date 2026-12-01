@@ -13,10 +13,11 @@ and fails the export when a ROM:* constraint clamps a keyed pose; the export its
 SMDs are the keyed poses (an active Local-Space constraint changes them by float round-off even when nothing clamps).
 The shipped slots (the SMDs the project's .qc compiles from its own anims/) stay the original clips: after Source
 Tools writes them, a rewrite that differs only by float round-off gets its old bytes back (KEPT), and a real change
-puts every shipped SMD back and fails the export, naming the slot, frame and bone. To change a shipped clip on purpose,
-add --edit-shipped after the projects: the export then prints SHIPPED CHANGED and copies the changed SMD into the NSF
-project too (nsf_GUN/anims/, when its .qc compiles that slot), so both teams play the edited clip.
-After the export, each authored slot (a slot the .qc does not compile from the project's own anims/) is compared with
+puts every shipped SMD back and fails the export, saying what changed (the length, the frames and bones, the biggest
+move and turn). To change a shipped clip on purpose, add --edit-shipped after the projects (build_all_viewmodels.py takes
+the same flag): the export then prints SHIPPED CHANGED and copies the changed SMD into the NSF project too (nsf_GUN/anims/, when its .qc compiles that slot), so both teams play the edited clip.
+After the export, each authored slot (a slot the .qc does not compile from the project's own anims/) and each shipped slot
+edited with --edit-shipped (against its old clip too) is compared with
 the shipped non-fire, non-melee clips of its project: a PACE WARN line for each slot gives the frames, the number of bones and the worst bone where the slot
 moves bones more than 10 % faster than any of them (--verbose lists each bone): hands and the gun by world speed (the gun also by world turn), fingers
 by their local turn, parts on the gun by their motion on the gun. Bones that move no vertex of reference.smd (Dummy01,
@@ -147,12 +148,12 @@ def print_summary():
     if not changed:
         print('Nothing changed')
         return
+    if len(changed) > len(ran):
+        print('The list below is every changed file in the repo, not only this run\'s; the undo lines cover this run\'s files only.')
     print('Files to commit:')
     for path in sorted(changed):
         print('  %s%s' % (path.relative_to(root).as_posix(), ' (new)' if changed[path] else ''))
-    print('Also commit viewmodels.blend if you saved it, and the compiled models if you compiled.')
-    if len(changed) > len(ran):
-        print('The list is every changed file in the repo, not only this run\'s; the undo lines cover this run\'s files only.')
+    print('Also commit the compiled models if you compiled.')
     undo = undo_lines(root, [path for path in sorted(ran) if BEFORE[path] is not None],
                       [path for path in sorted(ran) if BEFORE[path] is None])
     if undo:
@@ -336,21 +337,30 @@ def pace_measures(bone, parent, seen):
     return 'gun part', [('shift', 'u/f on the gun', PACE_FLOOR), ('turn', 'deg/f on the gun', PACE_TURN_FLOOR)]
 
 
-def check_pace(folder, authored):
-    """Warn when an authored slot moves a bone faster than every shipped non-fire, non-melee clip of the project.
-    A warning does not fail the export: compare the motion with the shipped clip it imitates."""
+def check_pace(folder, authored, edited=None):
+    """Warn when an authored or edited shipped slot moves a bone faster than every shipped non-fire, non-melee clip of
+    the project. The yardstick holds the old clip of an edited slot, so its own old speed is not a warning.
+    edited maps a slot to the bytes of its SMD before the edit. A warning does not fail the export: compare the
+    motion with the shipped clip it imitates."""
     anims = folder / 'anims'
+    edited = edited or {}
     envelope = {}
     for slot in sorted(shipped_slots(folder)):
         if slot.startswith(('fire', 'melee')) or not (anims / (slot + '.smd')).is_file():
             continue  # recoil and melee are not hand-paced motion
-        for bone, peaks in clip_speeds(anims / (slot + '.smd'))[0].items():
+        with tempfile.TemporaryDirectory() as scratch:
+            clip = anims / (slot + '.smd')
+            if slot in edited:
+                clip = Path(scratch) / (slot + '.smd')
+                clip.write_bytes(edited[slot])
+            speeds = clip_speeds(clip)[0]
+        for bone, peaks in speeds.items():
             limit = envelope.setdefault(bone, {})
             for measure, (speed, frame) in peaks.items():
                 if speed > limit.get(measure, (0.0, ''))[0]:
                     limit[measure] = speed, slot
     warned, seen = 0, skin_bones(folder)
-    for slot in authored:
+    for slot in [*authored, *edited]:
         peaks_of, parents = clip_speeds(anims / (slot + '.smd'))
         found = []  # (excess over the shipped peak, bone, frame, line)
         for bone, peaks in peaks_of.items():
@@ -373,45 +383,91 @@ def check_pace(folder, authored):
                      if line.startswith('time '))
         advice = ('your last frames jump: spread the move over more frames' if last >= length - 2 else
                   'spread the move over more frames if it reads too fast')
-        print('PACE WARN %s slot %s f%d-%d: %d %s faster than the shipped clips (worst "%s" +%d %%); %s%s' % (
-            folder.name, slot, first, last, len(bones), 'bone' if len(bones) == 1 else 'bones', worst[1], worst[0],
+        print('PACE WARN %s slot %s%s f%d-%d: %d %s faster than the shipped clips (worst "%s" +%d %%); %s%s' % (
+            folder.name, slot, ' (edited shipped slot)' if slot in edited else '', first, last, len(bones), 'bone' if len(bones) == 1 else 'bones', worst[1], worst[0],
             advice, '' if VERBOSE else '; --verbose lists each bone'))
         for _, _, _, line in sorted(found, reverse=True) if VERBOSE else ():
             print('  ' + line)
     if warned:
-        print('PACE', folder.name, len(authored), 'authored slots,', warned, 'with warnings')
+        print('PACE', folder.name, len(authored) + len(edited), 'slots,', warned, 'with warnings')
     else:
-        detail('PACE %s %d authored slots, 0 warnings' % (folder.name, len(authored)))
+        detail('PACE %s %d slots, 0 warnings' % (folder.name, len(authored) + len(edited)))
 
 
 SHIPPED_TOLERANCE = 2e-6  # Blender's float round-off in the printed SMD digits (the Tachi drift is 1e-6)
 EDIT_SHIPPED = '--edit-shipped'
+MAX_RANGES = 4  # frame ranges named in a SHIPPED CHANGED line
+# the command a failed shipped-slot check names; build_all_viewmodels.py replaces it with its own
+RERUN = 'blender --background --python-exit-code 1 --python export_viewmodels.py -- {project} ' + EDIT_SHIPPED
+
+
+def smd_frames(text):
+    """({bone index: name}, [(time, [bone lines])] for each frame) of an SMD text."""
+    frames = []
+    for line in text.splitlines():
+        if line.startswith('time '):
+            frames.append((line[5:], []))
+        elif frames and line != 'end':
+            frames[-1][1].append(line)
+    return dict(re.findall(r'^(\d+) "([^"]*)"', text, re.M)), frames
+
+
+def frame_ranges(times):
+    """'12-40, 44' for a list of frame numbers (at most four ranges, then '...')."""
+    numbers = sorted(int(time) for time in times)
+    ranges = []
+    for number in numbers:
+        if ranges and number == ranges[-1][1] + 1:
+            ranges[-1][1] = number
+        else:
+            ranges.append([number, number])
+    text = ', '.join('%d-%d' % (a, b) if b > a else str(a) for a, b in ranges[:MAX_RANGES])
+    return text + (', ...' if len(ranges) > MAX_RANGES else '')
 
 
 def smd_change(old, new):
-    """None when two SMD texts hold the same poses within SHIPPED_TOLERANCE, else (frame, bone, difference)."""
-    old_lines, new_lines = old.splitlines(), new.splitlines()
-    if len(old_lines) != len(new_lines):
-        return ('-', '-', 'frame count %d -> %d' % (old_lines.count('end'), new_lines.count('end')))
-    frame, names = None, dict(re.findall(r'^(\d+) "([^"]*)"', old, re.M))
-    for a, b in zip(old_lines, new_lines):
-        if a == b:
-            frame = a[5:] if a.startswith('time ') else frame
-            continue
-        x, y = a.split(), b.split()
-        try:
-            worst = max(abs(float(i) - float(j)) for i, j in zip(x[1:], y[1:]))
-        except ValueError:
-            return (frame, '-', 'text %r -> %r' % (a, b))
-        if len(x) != len(y) or x[0] != y[0] or worst > SHIPPED_TOLERANCE:
-            return (frame, '"%s"' % names.get(x[0], x[0]), '%.4f' % worst)
-    return None
+    """None when two SMD texts hold the same poses within SHIPPED_TOLERANCE, else what differs, in animator terms:
+    the length, the frames whose keys differ, and the biggest move and turn."""
+    names, old_frames = smd_frames(old)
+    new_frames = smd_frames(new)[1]
+    notes = []
+    if len(old_frames) != len(new_frames):
+        notes.append('length %d -> %d frames' % (len(old_frames), len(new_frames)))
+    differ, bones = [], set()
+    biggest = {'moves': (0.0, '', ''), 'turns': (0.0, '', '')}
+    for (time, a), (_, b) in zip(old_frames, new_frames):
+        frame_differs = len(a) != len(b)
+        for x, y in zip(a, b):
+            if x == y:
+                continue
+            x, y = x.split(), y.split()
+            try:
+                gaps = [abs(float(i) - float(j)) for i, j in zip(x[1:], y[1:])]
+            except ValueError:
+                gaps = []
+            if len(x) != len(y) or x[0] != y[0] or not gaps or max(gaps) > SHIPPED_TOLERANCE:
+                frame_differs = True
+                bones.add(names.get(x[0], x[0]))
+                for kind, gap in (('moves', max(gaps[:3], default=0.0)), ('turns', math.degrees(max(gaps[3:], default=0.0)))):
+                    if gap > biggest[kind][0]:
+                        biggest[kind] = gap, names.get(x[0], x[0]), time
+        if frame_differs:
+            differ.append(time)
+    if differ:
+        notes.append('keys differ on %s %s' % ('frame' if len(differ) == 1 else 'frames', frame_ranges(differ)) + (
+            ' (compared over the first %d frames)' % min(len(old_frames), len(new_frames)) if len(old_frames) != len(new_frames) else ''))
+        notes.append('%d %s changed' % (len(bones), 'bone' if len(bones) == 1 else 'bones'))
+        for kind, unit in (('moves', 'units'), ('turns', 'degrees')):
+            gap, bone, time = biggest[kind]
+            if gap > SHIPPED_TOLERANCE:
+                notes.append('biggest %s: %.3g %s ("%s", frame %s)' % (kind[:-1], gap, unit, bone, time))
+    return '; '.join(notes) if notes else None
 
 
 def guard_shipped(folder, before, allow):
     """Keep the shipped SMDs original: restore round-off-only rewrites byte for byte, and fail on a real change
-    unless the export was run with --edit-shipped. Return the changed SMDs (allowed changes only)."""
-    changed = []
+    unless the export was run with --edit-shipped. Return {changed SMD: its old bytes} (allowed changes only)."""
+    changed = {}
     for path, old in before.items():
         new = path.read_bytes()
         if new == old:
@@ -421,21 +477,20 @@ def guard_shipped(folder, before, allow):
             path.write_bytes(old)
             detail('KEPT %s/anims/%s (round-off only: the old file was put back)' % (folder.name, path.name))
             continue
-        changed.append((path, old, change))
+        changed[path] = old, change
     if not changed:
-        return []
+        return {}
     if allow:
-        for path, _, (frame, bone, difference) in changed:
-            print('SHIPPED CHANGED %s/anims/%s frame %s bone %s: %s' % (
-                folder.name, path.name, frame, bone, difference))
-        return [path for path, _, _ in changed]
-    for path, old, _ in changed:
+        for path, (_, change) in changed.items():
+            print('SHIPPED CHANGED %s/anims/%s: %s' % (folder.name, path.name, change))
+        return {path: old for path, (old, _) in changed.items()}
+    for path, (old, _) in changed.items():
         path.write_bytes(old)
     raise RuntimeError('Shipped slots of %s changed: %s. Shipped slots stay the original clip; the SMDs were put '
-                       'back. Undo the edit in Blender (File > Revert, or delete the keys), or, if the change is '
-                       'meant, export again with %s (both teams then get the edited clip)' % (
-                           folder.name, '; '.join('%s frame %s bone %s by %s' % ((p.stem,) + c) for p, _, c in changed),
-                           EDIT_SHIPPED))
+                       'back. Undo the edit in Blender (File > Revert, or delete the keys). If the change is '
+                       'meant, run this again with %s; both teams then get the edited clip' % (
+                           folder.name, '; '.join('%s: %s' % (path.stem, change) for path, (_, change) in changed.items()),
+                           RERUN.format(gun=folder.name.partition('_')[2], project=folder.name)))
 
 
 def nsf_project(folder):
@@ -496,7 +551,7 @@ def export_project(folder, scene, allow_shipped=False):
         raise RuntimeError('Source Tools did not freshly export every expected SMD')
     if reference.read_bytes() != reference_bytes:
         raise RuntimeError('The preview mesh must not overwrite reference.smd')
-    changed = guard_shipped(folder, before, allow_shipped)
+    changed = guard_shipped(folder, before, allow_shipped)  # {changed SMD: its old bytes}
     moved = [path.name for path in expected if file_state(path) == 'CHANGED']
     print('EXPORTED %s %d animation SMD files, %s' % (
         scene.name, len(expected), '%d CHANGED (%s)' % (len(moved), ', '.join(moved)) if moved else 'UNCHANGED'))
@@ -504,7 +559,8 @@ def export_project(folder, scene, allow_shipped=False):
     if glue:
         glue.after_export(folder, scene)
     shipped = shipped_slots(folder)
-    check_pace(folder, [path.stem for path in expected if path.stem not in shipped])
+    check_pace(folder, [path.stem for path in expected if path.stem not in shipped],
+               {path.stem: old for path, old in changed.items()})
 
 
 if __name__ == '__main__':
