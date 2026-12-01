@@ -604,9 +604,9 @@ Check these gates before you start:
 3. **A gun in a family needs none of it.** Its base gun authors the clips (Gun families).
 4. **The step is a row of `reload` in the phases file** with no `"resume"` yet.
 
-Valid targets today: `aa13`, `jitte`, `mosok41`, `mpn`, `mx`, `pz`, `srm`, `srs`, `zr68c`, `zr68l`, each after
-`2_load`. No gun has such a clip yet, and none is tested in the game: ask a developer first if the clip should exist.
-Every gun with sound pieces already has its `1_unload` clip.
+Valid targets today: none. Every gun with sound pieces has a clip after `1_unload` (`drawunloaded_reload`) and after
+`2_load` (`drawtocycle_reload`), and a clip after `3_cycle` would play no sound. This procedure is for a new gun, or a
+gun that gets sound pieces.
 
 The clip is named `drawunloaded_reload` after `1_unload` and `drawunloaded_STEP_reload` after another step (such as
 `drawunloaded_2_load_reload`); its slot is `drawunloaded` or `drawunloaded_STEP`.
