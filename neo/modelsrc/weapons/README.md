@@ -3,9 +3,87 @@
 The Tachi viewmodels are the first weapons maintained under these conventions, followed by the MilSO.
 Expect the folder layout, scripts and steps here to change as more weapons are added.
 
+## Terms
+
+This README is the source of truth for the steps. The `README_ANIMATOR` text block in `viewmodels.blend` is older: ignore it.
+
+Every command below starts with `PYTHON`: the Python that has `bpy` (Setup, step 5), for example
+`~/.local/venvs/bpy/bin/python`. Every run prints `Python: PATH, bpy VERSION` first. `no bpy` there means this is the
+wrong Python.
+
+| term | meaning |
+| :-- | :-- |
+| `PYTHON` | the Python that runs the build scripts; it has `bpy` (see above and Setup, step 5). |
+| viewmodel | the first-person model of a gun with its arms. |
+| team | Jinrai or NSF. Each gun has one viewmodel for each team. |
+| scene | a Blender scene: one gun's workspace in `viewmodels.blend`, called `jinrai_GUN`. A scene is a project. |
+| project | one gun's scene and its folder, such as `jinrai_tachi`. |
+| sequence | one animation the game plays, such as `reload`. One SMD file in `anims/`, one `$sequence` line in the `.qc`. |
+| slot | one animation inside the single Blender action of a project. One slot becomes one SMD, named like the slot. |
+| SMD | the text file of one animation (or mesh), written from a slot by the export and read by the compile. |
+| Source Tools | Blender Source Tools (BST in script comments), the Blender add-on that writes SMD files (Setup, steps 2-4). |
+| terminal | the window you start Blender or `PYTHON` from. Blender prints the lines of the scripts there (Setup, Windows). |
+| rig | the bones of a project, one armature `jinrai_GUN_rig`. `Dummy01` and `Dummy02` are the root bones of the two arms. |
+| action | the one Blender action of a project (`jinrai_GUN_animations`). Its slots are the animations (see slot). |
+| baked | a slot with a key on every frame, as the shipped slots are (see Working in Blender). |
+| `bpy` | Blender as a Python module. With it, `PYTHON` exports without starting Blender. |
+| export, compile | the export writes SMDs from the `.blend`; the compile turns SMDs into the game's `.mdl` model files. |
+| `.qc`, `.qci` | the compile script of a model (one per team), and a file of lines that scripts include. |
+| shipped | a slot or clip that came from the original game. The export keeps its SMD unchanged (see Exporting animations). |
+| authored | a slot made here, such as `idletolowempty`. Edit it freely. |
+| marker | a named flag on the Blender timeline. |
+| `PACE WARN` | an export line that says a new slot moves a bone faster than the shipped clips do (see Exporting animations). |
+| ROM | range of motion: the limits on each bone (see Range-of-motion limits). `rom_widen.json` lists the widened limits. |
+| Viewmodel panel | the sidebar tab that `viewmodel_tools.py` adds to Blender (see Change an animation). |
+| flag | a plain command-line option such as `--game`. |
+
+## Setup
+
+1. Install Blender 5.2.3 or newer. The files are tested with Blender 5.2.3 and Blender Source Tools 3.4.3.
+2. Download Blender Source Tools (a `.zip` file) from steamreview.org/BlenderSourceTools.
+3. In Blender, open Edit > Preferences > Add-ons. Open the menu with the arrow at the top right of the add-on list
+   and pick **Install from Disk...**. Pick the `.zip` file.
+4. Make sure **Blender Source Tools** has a check mark in the add-on list. The export enables the add-on but cannot
+   install it: without it the export stops with `Add-on not loaded: "io_scene_valvesource"`.
+5. Pick `PYTHON`, the Python every command in this file starts with. Either:
+   - a Python 3.13 that has `bpy`: `python -m pip install bpy==5.2.3` (no `bpy` wheel exists for other Python versions).
+     In a virtual environment `PYTHON` is that environment's python, for example `~/.local/venvs/bpy/bin/python`. No
+     `blender` is needed on PATH then. If `bpy` cannot find the add-on, set `BLENDER_USER_SCRIPTS` to Blender's
+     `5.2/scripts` folder that contains `addons/io_scene_valvesource`; or
+   - any Python 3 with the folder of `blender` (`blender.exe`) on PATH: the build then runs the export in Blender.
+
+   Check it with `PYTHON build_all_viewmodels.py --dry-run`: the first line reads `Python: PATH, bpy 5.2.3`. A Python
+   with `no bpy` and no `blender` on PATH makes an export stop with one `EXPORT FAILED:` line that names the Python to use.
+6. Install the Steam tool **Source SDK Base 2013 Multiplayer**. Set `NEO_VIEWMODEL_GAME` to the `game/neo` folder
+   of your neo checkout (the folder containing `gameinfo.txt`) if that checkout is not next to neoAssets. Set
+   `NEO_VIEWMODEL_COMPILER` to the full path of `studiomdl.exe` or your Wine wrapper if it is outside the default
+   Windows Steam library and off PATH (see Compiling models).
+
+On Windows, the commands in this file work in PowerShell and in Command Prompt as written:
+
+- Go to this folder first: `cd neo\modelsrc\weapons` in the neoAssets clone. A path can use `/` or `\`. Put a path
+  that has spaces in double quotes.
+- If the shell does not find `blender`, add the Blender folder to the path of that shell window. Use the folder
+  that holds `blender.exe` on your machine, for example:
+  - PowerShell: `$env:Path += ";C:\Program Files\Blender Foundation\Blender 5.2"`
+  - Command Prompt: `set "PATH=%PATH%;C:\Program Files\Blender Foundation\Blender 5.2"`
+- Keep the `--` in a command. The words after it go to the script, not to Blender.
+- `PYTHON` can be `py -3.13` or `python3` where a plain `python` is not found.
+- The Viewmodel panel needs no command line. Start Blender, open `viewmodels.blend`, open a Text Editor (the
+  Scripting tab has one), pick Text > Open and `viewmodel_tools.py`, then Text > Run Script. **Export gun** then
+  runs the export with the same Blender.
+- "The terminal" is the window Blender was started from. If Blender was not started from a shell, pick Window >
+  Toggle System Console to see the lines the scripts print.
+
 ## Change an animation (quick recipe)
 
-For example, a new pose in a slot of the Tachi. Run the commands from this folder.
+After the one-time Setup (above), save `viewmodels.blend` and run `PYTHON build_all_viewmodels.py` to export and compile every
+gun. Run the command from this folder, or give `PYTHON` the path to the script. Add `--export-only` to skip the compile.
+A one-gun export takes seconds (`tachi`: 4 s).
+Check the setup first with `PYTHON build_all_viewmodels.py --dry-run`: its first lines name the Python, the compiler and
+the game folder.
+
+For example, to pose a slot of the Tachi:
 
 1. Open the file with the Viewmodel panel: `blender viewmodels.blend --python viewmodel_tools.py`. In the 3D
    Viewport, press N and pick the **Viewmodel** tab.
@@ -15,11 +93,32 @@ For example, a new pose in a slot of the Tachi. Run the commands from this folde
 3. Pose and key the bones. Click **Check slot**: it selects any bone a range-of-motion limit stops.
 4. If such a pose is meant: click **Free selected bones**, key the pose, then click **Widen to this slot** and type
    the reason. This adds a line to `rom_widen.json` and refreshes the limits of every rig (about 8 s).
-5. Click **Export gun**. It saves the file and exports the gun's project. The status bar shows the result; the
-   terminal has every line. Read any `PACE WARN` (Exporting animations).
-6. Commit `viewmodels.blend`, the changed SMDs, and `rom_widen.json` and `rom_spec.json` if a limit was widened.
+5. Save and run `PYTHON build_all_viewmodels.py`. Read any `PACE WARN` (Exporting animations). For a single-gun
+   export in Blender, **Export gun** saves and exports the gun's project (see What the Viewmodel
+   panel prints).
+6. Commit the files under `Files to commit:` at the end of the export (run `git status` to check):
+   - `viewmodels.blend` and the changed SMDs.
+   - `rom_widen.json` and `rom_spec.json`, if you widened a limit.
+   - If you compiled, the `neo/models/weapons/v_*` files of the guns whose compile line says `CHANGED` or `new`, not those
+     that say `same animations as repo` (see Compiling models). The repo tracks the compiled models with the sources.
+   - Do not commit `*.blend1`: Blender writes it as a backup on every save, and git ignores it.
 
-Layout:
+The export prints the undo commands after `Files to commit:`: `git checkout` for the files it rewrote and `git clean`
+for the new files it created, each by name. To undo a whole trial instead, run `git -C REPO_ROOT checkout -- .`
+(REPO_ROOT is the folder of your neoAssets clone; or `cd` there first). It reverts every edit in the repo that is
+not committed, `viewmodels.blend` included, and leaves the files the run created (`git status` lists them as
+untracked): delete those by name.
+
+## Never edit
+
+The export or a tool writes these files. A hand edit is lost at the next export, or the export refuses it:
+
+- `anims/*.smd` of a project. Edit the slot in Blender and export again.
+- The shipped slots (`reload`, `draw`, ...): the export refuses a change unless you run it with `--edit-shipped`.
+- `rom_spec.json`: widen a limit through `rom_widen.json`.
+- `*.blend1`: Blender's backup. Do not commit it.
+
+## Layout
 
 - `viewmodels.blend`: the Blender file for every viewmodel. It holds one **scene** per gun, called a project:
   `jinrai_tachi` and `jinrai_milso`. Each scene has one rig and one action, and both teams' arms (see One scene per
@@ -34,16 +133,13 @@ Layout:
 - `arms/textures/` (Jinrai and NSF arms, shared by every weapon) and `GUN/textures/`: preview images the `.blend` loads.
 - `rom_limits.py`, `rom_spec.json` and `rom_widen.json`: the range-of-motion limits on the rigs (see
   Range-of-motion limits).
-- `merge_teams.py`: the one-time merge of the two team scenes of each gun into one (already applied; kept for the
+- `merge_teams.py` (developers only; an animator never runs it): the one-time merge of the two team scenes of each gun into one (already applied; kept for the
   record and for a gun added later with two scenes).
 - `viewmodel_tools.py`: the Viewmodel sidebar panel (see Change an animation). It is not installed: load it with
   `blender viewmodels.blend --python viewmodel_tools.py`, or, with the file open, Text Editor > Open >
   `viewmodel_tools.py` > Run Script. It always uses the scripts beside the open `.blend`.
 
-Run the scripts from this folder (`neo/modelsrc/weapons`).
-
-Requirements: Blender 5.2.3 or newer with Blender Source Tools 3.4.3 or newer enabled; Python 3 and Valve's
-`studiomdl.exe` (Source SDK Base 2013 Multiplayer) for compiling.
+Run the command examples from this folder (`neo/modelsrc/weapons`).
 
 ### One scene per gun
 
@@ -63,18 +159,10 @@ teams' arm meshes are skinned to that rig, so a key moves both. Each team's mesh
   scene, `merge_teams.py` re-bound the NSF arm vertices for the preview only, so the NSF arms show as the NSF model
   plays them.
 
-| term | meaning |
-| :-- | :-- |
-| sequence | one animation the game plays, such as `reload`. One SMD file in `anims/`, one `$sequence` line in the `.qc`. |
-| slot | one animation inside the single Blender action of a project. One slot becomes one SMD, named like the slot. |
-| marker | a named flag on the Blender timeline. |
-| flag | a plain command-line option such as `--game`. |
-
-
 ## Working in Blender
 
 1. Open `viewmodels.blend` and pick the project in the **Scene** selector at the top right (for example
-   `jinrai_tachi`). The `README_ANIMATOR` text block (Text Editor) summarizes the rules.
+   `jinrai_tachi`).
 2. All animations of a project live in **one action** (`PROJECT_animations`, such as `jinrai_tachi_animations`), one
    slot per sequence. To work on a slot: select the project's armature (`PROJECT_rig`), open an Action Editor
    (Dope Sheet > Action Editor), and pick the slot in the **Slot** dropdown beside the action name. To add a slot, use
@@ -82,10 +170,16 @@ teams' arm meshes are skinned to that rig, so a key moves both. Each team's mesh
    and the weapon script use the names. The action browser lists every project's action; keep each rig on its own.
 3. Pose the bones of the two arms: `bone forearm01` / `bone hand01` (and the finger bones under `bone hand01`)
    for one arm, `bone forearm` / `bone hand` for the other, under the roots `Dummy01` and `Dummy02`.
-   Key them at the frames you edit.
+   Key them at the frames you edit. The slots are baked: they have a key on every frame. After you scale or move keys,
+   snap them to whole frames (Dope Sheet > Key > Snap > Selection to Nearest Frame). Keys on half frames change the
+   slot's length.
+   A new slot starts empty: key every bone on every frame of it (select all bones and press I on each frame, or
+   copy a shipped slot's keys and edit them). An empty slot fails the export with `EXPORT FAILED: ... Slot NAME ...
+   has no keys`.
 4. Click **Team** to check the pose on the other team's arms. Save, then export (next section).
 
-Success looks like `EXPORTED ...` (or `KEPT ...`) for each SMD. A failure prints one `EXPORT FAILED: ...` line.
+A good export ends with `Finished export for N guns` (see What a good export prints). A failure prints one
+`EXPORT FAILED: ...` line.
 
 ### Preview camera
 
@@ -156,7 +250,20 @@ needs both. `apply` deletes and re-adds every `ROM:*` constraint, so it can run 
 
 ## Exporting animations
 
-To export from Blender to SMD, for example for the Tachi, run:
+Run `PYTHON build_all_viewmodels.py` after saving to export and compile all guns. Add `--export-only` to skip
+compiling. To limit the build, give gun names such as `tachi`. Add `--verbose` to
+print everything: the lines of the checks that passed, the Blender and Source Tools lines and the studiomdl text.
+
+`--dry-run` lists the work and loads no Blender. Its first lines are the setup: `Python: PATH, bpy VERSION`, then
+`SETUP: this Python cannot export: no bpy and no blender on PATH` when the Python cannot export (use the Python of
+Setup, step 5), then, when it compiles, `COMPILER PATH` and `GAME PATH`. A problem line names the variable and says
+whether it is not set (`NEO_VIEWMODEL_COMPILER is not set and no studiomdl is on PATH`) or set to a missing file
+(`NEO_VIEWMODEL_COMPILER is set to PATH, which is not a file`), and ends with `(README, Setup step 6)`; the same text starts a failed compile
+(`COMPILE FAILED: ...`). Then comes one `Would ...` line per gun, and the last line, `nothing was run; next: PYTHON build_all_viewmodels.py GUNS`
+(the guns you gave, and `--export-only` or `--compile-only` if you gave it). A gun name that does not exist stops the run with
+`Unknown guns: NAME. Valid guns: ...`.
+
+For advanced single-gun export options, run the exporter directly:
 
 ```sh
 blender --background --python-exit-code 1 --python export_viewmodels.py -- jinrai_tachi
@@ -173,15 +280,15 @@ an active constraint changes the exported numbers slightly even when it clamps n
 The shipped slots stay the original clips. After Source Tools writes them, the export compares each shipped SMD with
 the file it replaced:
 
-- A difference of float round-off only (2e-6 or less): the old file is put back and the export prints `KEPT`.
+- A difference of float round-off only (2e-6 or less): the old file is put back (`KEPT`, shown with `--verbose`).
 - A real change: every shipped SMD of the project is put back and the export fails, naming the slot, frame and bone.
   Undo the edit in Blender (File > Revert, or delete the keys).
 - A change you mean: add `--edit-shipped` after the project names. The export prints `SHIPPED CHANGED` for each
   changed file and copies it into `nsf_GUN/anims/` when the NSF `.qc` compiles that slot, so the NSF model plays the
   edited clip too.
 
-After the export, the export checks the pace of each authored slot (a slot the project's `.qc` does not compile
-from its own `anims/`) against the shipped clips of the project, leaving out `fire*` and `melee*`. It prints `PACE WARN`
+After the export, it checks the pace of each authored slot (a slot the project's `.qc` does
+not compile from its own `anims/`, such as `idletolowempty`) against the shipped clips of the project, leaving out `fire*` and `melee*`. It prints `PACE WARN`
 with the slot, bone and frames where a bone moves more than 10 % faster than in any of them:
 
 - hands, forearms and the gun: world speed in units per frame; the gun also its world turn in degrees per frame;
@@ -193,19 +300,97 @@ Bones that move no vertex of `reference.smd` (`Dummy01`, `Muzzle`, `Eject`, ...)
 warning does not fail the export. Compare the motion with the shipped clip it imitates; if it reads too fast, spread
 the move over more frames.
 
+### What a good export prints
+
+A no-op export of all guns prints about 6 lines, in this order:
+
+- `Python: PATH, bpy VERSION`: once, first.
+- `ROM CHECK (range of motion) N projects, no clamped pose`: once. The range-of-motion check passed.
+- `EXPORTED PROJECT N animation SMD files, UNCHANGED`: one line per gun. After an edit it says
+  `M CHANGED (reload.smd, ...)` and names the SMDs that changed.
+- Warnings, each with the fix: `PACE WARN`.
+- `Files to commit:` lists the files this run changed or created, or `Nothing changed`
+  says that it changed none. The list covers this run only: run `git status` for edits from earlier runs.
+- `Finished export for N guns` is the success signal.
+
+`--verbose` also prints what is in order, so you can see that a check ran:
+
+- the Blender and Source Tools lines, and one `ROM CHECK` and `Exporting PROJECT` line per gun;
+- `KEPT FILE (round-off only: the old file was put back)`: a shipped SMD that was put back unchanged. That is normal;
+- `PACE PROJECT N authored slots, 0 warnings`.
+
+A failure prints one line that starts with `EXPORT FAILED:` and names the project and the fix (`COMPILE FAILED:` for the
+compile step), and the command ends with a non-zero exit code. Before it, a `CLEANUP` line lists the new files that the
+failed run had written and removed, so no half-done SMD stays. Files the run rewrote stay: `git status` lists them. A `PACE WARN` does not fail the export.
+
+
+### What the Viewmodel panel prints
+
+Each button prints its lines in the terminal and reports the same text to Blender's status bar (the bottom edge; a
+`WARNING` or `ERROR` report also opens a pop-up, and the Info editor lists them all). The status bar shows the last
+report of a click.
+
+| button | lines |
+| :-- | :-- |
+| Frame range to slot | `RANGE SLOT f0-32; markers: reload:1_unload f20, ...` |
+| Check slot | `CHECK jinrai_tachi SLOT: no clamped pose`, or one `CLAMP ...` line per clamped bone and `N clamped bones selected: ...` |
+| Free selected bones | `FREED BONES: key the pose, then Widen to this slot` |
+| Widen to this slot | `WIDENED BONES for GUN/SLOT; rom_widen.json and rom_spec.json rewritten; N clamps left. Save the file.` |
+| Mute limits, Unmute | `MUTED jinrai_tachi` or `UNMUTED jinrai_tachi` |
+| Team | `TEAM nsf shown` (status bar only) |
+| Export gun | the export's own lines (`EXPORTED`, `PACE`, `CLEANUP`, `Files to commit:`, `Nothing changed`), then one verdict line |
+
+The verdict of **Export gun** is the last line, so it is the status bar text. Success:
+`EXPORT jinrai_tachi done (exit code 0)`. Failure: `EXPORT FAILED: ...` in the terminal and a red pop-up, then the
+status bar reads `EXPORT jinrai_tachi FAILED (exit code 1)`. Read the `EXPORT FAILED:` line in the terminal for the
+reason; it is the same text as in a command-line run. Lines of the checks that passed (`ROM CHECK ... no clamped pose`)
+show too.
 
 ## Compiling models
 
-`--compiler` is Source SDK Base 2013 Multiplayer's `studiomdl.exe` (the 32-bit one in `bin/`). `--game` is a game
-directory that contains `gameinfo.txt`: the `game/neo` folder of a neo checkout. neoAssets has no `gameinfo.txt`, so it
-cannot be used. The compile writes the models into that directory's `models/weapons/`, not into the source tree.
+Run `PYTHON build_all_viewmodels.py` to export and compile both teams' models. Add `--compile-only` to compile from
+the SMDs on disk. Close the game if it uses the destination directory.
+
+`studiomdl.exe` comes with the Steam tool Source SDK Base 2013 Multiplayer. To install it, show **Tools** in the
+Steam Library list and install that entry. The compiler is `bin\studiomdl.exe` in the tool's folder, by default
+`C:\Program Files (x86)\Steam\steamapps\common\Source SDK Base 2013 Multiplayer`. Use the 32-bit one in `bin`, not
+the one in `bin\x64`.
+
+To specify the compiler and destination for an individual gun, export it first and then run the compiler helper
+with both team projects:
 
 ```sh
-python compile_viewmodels.py jinrai_tachi nsf_tachi --compiler "C:/Program Files (x86)/Steam/steamapps/common/Source SDK Base 2013 Multiplayer/bin/studiomdl.exe" --game "C:/src/neo/game/neo"
+PYTHON compile_viewmodels.py jinrai_tachi nsf_tachi --compiler "C:/Program Files (x86)/Steam/steamapps/common/Source SDK Base 2013 Multiplayer/bin/studiomdl.exe" --game "C:/src/neo/game/neo"
 ```
 
-On Linux, run `studiomdl.exe` with Wine. Pass this wrapper script as `--compiler`; it turns path arguments into
-Windows paths, which studiomdl needs:
+- `--compiler` is the full path of `studiomdl.exe`.
+- `--game` is the game directory the models go to. It must contain `gameinfo.txt`: the `game/neo` folder of a neo
+  checkout. neoAssets has no `gameinfo.txt`, so it cannot be used.
+- Do not add studiomdl options. The script runs studiomdl with a temporary game configuration of its own and does
+  not change `gameinfo.txt`.
+- The script copies the compiled files (`.mdl`, `.vvd` and the `.vtx` files) into `models/weapons/` of the `--game`
+  directory. It overwrites older models there and writes nothing into the source tree.
+- It hides the studiomdl text, which is about 90 lines for each model: `--verbose` shows it, with an `Installed PATH`
+  line for each file. A failed compile shows the last lines of the studiomdl text and `studiomdl failed on FILE.qc`.
+- It prints one line for each call: `Installed 10 files in GAME/models/weapons: v_jinrai_tachi same animations as repo
+  (6 noise bytes only); v_nsf_tachi ...`, and for each model that says `CHANGED` or `new` the command that copies it
+  into the repo (`To commit v_jinrai_tachi, copy it into the repo: cp ...`). Each model is compared with its copy in `neo/models/weapons/` (the repo copy) before the new files
+  go in. The words mean:
+
+  | words | what to do |
+  | :-- | :-- |
+  | `identical to repo` | nothing: do not commit |
+  | `same animations as repo (N noise bytes only)` | nothing: do not commit |
+  | `CHANGED` | commit the model's files |
+  | `new (not in repo)` | commit the model's files |
+
+  The noise bytes are known and harmless: studiomdl leaves some pointer slots of the `.mdl` uninitialized, so even a
+  compile of unchanged SMDs differs from the repo copy by up to a dozen bytes (the `.vvd` and `.vtx` files do not
+  differ). The script treats a `.mdl` of the same size with at most 24 differing bytes as that. It is a rule of thumb: if
+  you edited a clip and the line says `same animations`, check `git status` for the SMDs.
+
+On Linux, run `studiomdl.exe` with Wine. Set `NEO_VIEWMODEL_COMPILER` to your wrapper's full path for the build
+script, or pass the path as `--compiler` below. The wrapper turns path arguments into Windows paths:
 
 ```bash
 #!/bin/bash
@@ -217,11 +402,21 @@ exec wine "$HOME/sdk2013mp/bin/studiomdl.exe" "${args[@]}"
 ```
 
 ```sh
-python3 compile_viewmodels.py jinrai_tachi nsf_tachi --compiler ~/bin/studiomdl-wine --game ~/src/neo/game/neo
+PYTHON compile_viewmodels.py jinrai_tachi nsf_tachi --compiler ~/bin/studiomdl-wine --game ~/src/neo/game/neo
 ```
 
-Then copy the generated files (`v_*_tachi.*` for the Tachi) from the game directory's
-`models/weapons/` to neoAssets `neo/models/weapons/`. The compile overwrites older models in the game directory.
+### See the model in game
+
+1. Start a game that runs from the `--game` directory (a neo build that uses that `game/neo` folder). The compile
+   put the models there, so there is nothing to copy. If the game ran during the compile, start it again.
+2. Load a map, take the weapon, and play the animation (draw, reload, ...).
+3. To keep the result, run the `cp` (Windows: `copy`) commands the compile printed: they copy the models that say
+   `CHANGED` or `new` from the game directory's `models/weapons/` to neoAssets `neo/models/weapons/`. Commit them with
+   the sources. The repo tracks the compiled models there. Copy only those: a compile of an unchanged gun differs from
+   the repo copy by a few noise bytes that mean nothing.
+
+The CMake configure step of neo copies neoAssets files into `game/neo` and can replace models compiled there.
+Compile again after a configure, or do step 3 first in the neoAssets checkout that the configure uses.
 
 
 ## Lowered pistols with an empty magazine
