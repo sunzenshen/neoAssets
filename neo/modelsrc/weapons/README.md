@@ -9,13 +9,12 @@ Setup is the hard part; do it once. Then:
 
 1. Install the tools: Setup, steps 1-6.
 2. `PYTHON build_all_viewmodels.py --dry-run`: the first lines name your Python, the compiler and the game folder.
-   Fix any line that names a problem. `PYTHON` is the Python of Setup, step 5, for example `~/.local/venvs/bpy/bin/python`.
+   Fix any line that names a problem. `PYTHON` is the Python of Setup, step 5 (Terms, below, explains the other words), for example `~/.local/venvs/bpy/bin/python`.
 3. `PYTHON build_all_viewmodels.py --export-only tachi`: it ends with `Nothing changed`.
 4. `git status`: it lists nothing.
 5. To drop a trial: `git checkout -- .` in the repo root, and delete the new files that `git status` lists as untracked.
 
-This README is the source of truth for the steps. Do not follow the `README_ANIMATOR` text block in `viewmodels.blend`:
-it is older.
+The text block `README_ANIMATOR` inside `viewmodels.blend` is older; this README wins. The `.blend` is not edited for it.
 
 ## Terms
 
@@ -41,7 +40,7 @@ A glossary: look a word up when you meet it. A run prints `Python: PATH, bpy VER
 | `.qc`, `.qci` | the compile script of a model (one per team), and a file of lines that scripts include. |
 | shipped | a slot or clip that came from the original game. The export keeps its SMD unchanged (see Exporting animations). |
 | authored | a slot made here, such as `idletolowempty`. Edit it freely. |
-| marker | a named flag on the Blender timeline. |
+| marker | a named flag on the Blender timeline. The export ignores markers; they label the steps of a clip, and **Frame range to slot** lists them. |
 | `PACE WARN` | an export line that says a new slot moves a bone faster than the shipped clips do (see Exporting animations). |
 | ROM | range of motion: the limits on each bone (see Range-of-motion limits). `rom_widen.json` lists the widened limits. |
 | Viewmodel panel | the sidebar tab that `viewmodel_tools.py` adds to Blender (see Change an animation). |
@@ -114,12 +113,37 @@ for the new files it created, each by name. To undo a whole trial instead, run `
 it reverts every uncommitted edit, `viewmodels.blend` included, and leaves new files (`git status` lists them as
 untracked): delete those by name.
 
+### Retime a step
+
+To make a step of a clip start earlier or later, or last longer. Shipped slots (`reload`, `draw`, ...) need the
+`--edit-shipped` export in step 7; the steps are the same for an authored slot.
+
+1. Pick the scene and the slot (Change an animation, step 2). Click **Frame range to slot**: the terminal lists the
+   slot's frames and markers.
+2. In the Dope Sheet, set the current frame to where the step starts. Choose **Select > After Current Frame** to select every key from
+   there on, or box-select only the keys of the step.
+3. Move the selected keys: press `G`, type the number of frames (`2` is two frames later, `-2` two earlier) and press
+   Enter. To make the step slower or faster instead, press `S`, type a factor (`1.25` makes it 25 % longer) and press
+   Enter: the range scales around the current frame.
+4. Snap the keys to whole frames: **Key > Snap > Selection to Nearest Frame**. Keys on half frames change the
+   slot's length.
+5. Look at the gap. Moving keys later leaves empty frames: Blender fills them by blending the key before and the key
+   after, so the pose eases across the gap. Key a pose in the gap if it should hold or move differently. Moving keys
+   earlier must not land on keys that are still there: delete those keys first.
+6. Move the markers of the step with the same `G` in the timeline, so each label stays on its step. The export
+   ignores markers, so a late marker changes nothing in the SMD.
+7. Save and run `PYTHON build_all_viewmodels.py --export-only --edit-shipped GUN` (for example `tachi`; leave out
+   `--edit-shipped` for an authored slot). The length of the clip is from its first key to its last key; the `.qc`
+   plays the whole SMD, so it needs no edit when the clip gets longer or shorter. A reload time that the game keeps
+   in a weapon script or in code is not changed by the export.
+8. Read `SHIPPED CHANGED` (the length, the frames and the biggest move) and any `PACE WARN` (Exporting animations).
+
 ## Never edit
 
 The export or a tool writes these files. A hand edit is lost at the next export, or the export refuses it:
 
 - `anims/*.smd` of a project. Edit the slot in Blender and export again.
-- The shipped slots (`reload`, `draw`, ...): the export refuses a change unless you run it with `--edit-shipped`.
+- The shipped slots (`reload`, `draw`, ...): the export refuses a change unless you run it with `--edit-shipped` (Retime a step).
 - `rom_spec.json`: widen a limit through `rom_widen.json`.
 - `*.blend1`: Blender's backup. Do not commit it.
 
@@ -267,7 +291,11 @@ For advanced single-gun export options, run the exporter directly:
 
 ```sh
 blender --background --python-exit-code 1 --python export_viewmodels.py -- jinrai_tachi
+blender --background --python-exit-code 1 --python export_viewmodels.py -- jinrai_tachi --edit-shipped
 ```
+
+The second line is for a shipped slot you meant to change. The direct export prints no `Python:` line and no `Finished
+export` line; everything else is the same.
 
 Name the `jinrai_GUN` project; an `nsf_GUN` project has no scene and the export refuses it.
 
@@ -281,14 +309,20 @@ The shipped slots stay the original clips. After Source Tools writes them, the e
 the file it replaced:
 
 - A difference of float round-off only (2e-6 or less): the old file is put back (`KEPT`, shown with `--verbose`).
-- A real change: every shipped SMD of the project is put back and the export fails, naming the slot, frame and bone.
-  Undo the edit in Blender (File > Revert, or delete the keys).
-- A change you mean: add `--edit-shipped` after the project names. The export prints `SHIPPED CHANGED` for each
-  changed file and copies it into `nsf_GUN/anims/` when the NSF `.qc` compiles that slot, so the NSF model plays the
-  edited clip too.
+- A real change: every shipped SMD of the project is put back and the export fails. The line says what differs,
+  for example `reloadempty: length 64 -> 66 frames; keys differ on frames 54-63; 54 bones changed; biggest move: 2.76
+  units ("Dummy01", frame 59)` (length, frames, bones, and the biggest move and turn). The fix is to undo the edit in
+  Blender (File > Revert, or delete the keys), or to export again with `--edit-shipped`.
+- A change you mean: add `--edit-shipped`: `PYTHON build_all_viewmodels.py --export-only --edit-shipped tachi`. The
+  export prints `SHIPPED CHANGED` with the same description for each changed file and copies it into `nsf_GUN/anims/`
+  when the NSF `.qc` compiles that slot, so the NSF model plays the edited clip too. It also checks the pace of the
+  edited slot, against all shipped clips including the old version of that slot (the `PACE WARN` line says
+  `edited shipped slot`). The check runs in the run that changes the file: the next run finds the SMD already
+  edited and checks nothing. To see it again, run `git checkout -- neo/modelsrc/weapons/jinrai_GUN/anims/SLOT.smd`
+  and export again.
 
 After the export, it checks the pace of each authored slot (a slot the project's `.qc` does
-not compile from its own `anims/`, such as `idletolowempty`) against the shipped clips of the project, leaving out `fire*` and `melee*`.
+not compile from its own `anims/`, such as `idletolowempty`) and of each shipped slot edited in this run, against the shipped clips of the project, leaving out `fire*` and `melee*`.
 It prints one `PACE WARN` line for each slot with a bone that moves more than 10 % faster than in any of them: the
 frames, the number of bones and the worst bone. `--verbose` lists each bone. A bone is judged by:
 
@@ -312,13 +346,13 @@ A no-op export of all guns prints about 6 lines, in this order:
 - Warnings, each with the fix: `PACE WARN`.
 - `Files to commit:` lists every file under `neo/modelsrc/weapons` and `neo/scripts` that git shows as changed or new
   (this run's and earlier ones), or `Nothing changed` says there is none.
-- `Finished export for N guns` is the success signal.
+- `Finished export for N guns` (`1 gun`) is the success signal.
 
 `--verbose` also prints what is in order, so you can see that a check ran:
 
 - the Blender and Source Tools lines, and one `ROM CHECK` and `Exporting PROJECT` line per gun;
 - `KEPT FILE (round-off only: the old file was put back)`: a shipped SMD that was put back unchanged. That is normal;
-- `PACE PROJECT N authored slots, 0 warnings`.
+- `PACE PROJECT N slots, 0 warnings`.
 
 A failure prints one line that starts with `EXPORT FAILED:` and names the project and the fix (`COMPILE FAILED:` for the
 compile step), and the command ends with a non-zero exit code. Before it, a `CLEANUP not kept` line lists the new files that the
@@ -384,6 +418,9 @@ PYTHON compile_viewmodels.py jinrai_tachi nsf_tachi --compiler "C:/Program Files
   | `same animations as repo (N noise bytes only)` | nothing: do not commit |
   | `CHANGED` | commit the model's files |
   | `new (not in repo)` | commit the model's files |
+
+  Both teams compile the Jinrai SMDs of an authored slot and of an edited shipped slot, so a change to one gun's Jinrai
+  slot shows `CHANGED` for both `v_jinrai_GUN` and `v_nsf_GUN`.
 
   The noise bytes are known and harmless: studiomdl leaves some pointer slots of the `.mdl` uninitialized, so even a
   compile of unchanged SMDs differs from the repo copy by up to a dozen bytes (the `.vvd` and `.vtx` files do not
