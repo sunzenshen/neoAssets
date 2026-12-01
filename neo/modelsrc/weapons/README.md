@@ -170,7 +170,14 @@ To retime a reload step (the moment the ammo counter changes, or a sound starts)
 
 1. Pick the project scene. All markers of a project are on its one timeline.
 2. Click the marker in the timeline, then Marker > Move (G) and type the number of frames.
-3. Frames / 30 = seconds: 3 frames move the time by 0.1 s.
+3. Frames / 30 = seconds: 3 frames move the time by 0.1 s. The marker's name says which time it moves:
+
+   | marker | time it moves |
+   | :-- | :-- |
+   | `STEP` (such as `2_load`) | `ammo`: the ammo counter takes the step's rounds |
+   | `STEP.sound` | `sound`: the step's first sound starts |
+   | `STEP.sound2` | `sound2`: the step's second sound starts |
+
 4. Save and export. The export prints `PHASES ... CHANGED` and the new text of the phases file.
    The sound times of the step do not move with its marker (next paragraph).
 5. Check: the time changed by the frames moved / 30 (3 frames: +0.100 s), then play the reload in game with
@@ -179,8 +186,7 @@ To retime a reload step (the moment the ammo counter changes, or a sound starts)
 Sound markers (`.sound`, `.sound2`) do not move with the step marker: move each one too. A variant with its own
 phases file (the ZR68-S) does not move either: after you move a base-gun marker that the variant also has, the export
 prints `FAMILY NOTE` and the variant's marker frames that differ from the base's. Move them too if the motion should
-match. A base marker the variant lacks, or a marker you did not move, prints no note. Which marker sets which
-time is in the table under Markers and times.
+match. A base marker the variant lacks, or a marker you did not move, prints no note.
 
 ## Never edit
 

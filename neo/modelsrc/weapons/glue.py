@@ -68,12 +68,13 @@ def note_own_markers(folder, base, markers, base_markers):
             or export.file_state(phases_file(base)) == 'UNCHANGED' or export.BEFORE[phases_file(base)] is None:
         return
     moved = moved_markers(phases_file(base))
-    apart = ['%s f%d (%s f%d)' % (name, markers[name], base.name.partition('_')[2], base_markers[name])
+    own, parent = folder.name.partition('_')[2], base.name.partition('_')[2]
+    apart = ['%s: %s marker is at f%d, %s marker now at f%d' % (name, own, markers[name], parent, base_markers[name])
              for name in sorted(markers.keys() & base_markers.keys()) if markers[name] != base_markers[name]
              and name.partition(':')[2] in moved]
     if apart:
-        print('FAMILY NOTE %s keeps its own phases file and markers, so the change of %s did not move it: %s. Move '
-              'its markers too if the motion should match' % (folder.name, base.name, ', '.join(apart[:4])))
+        print('FAMILY NOTE %s keeps its own phases file and markers, so the change of %s did not move it (%s). Move '
+              'its markers too if the motion should match' % (folder.name, base.name, '; '.join(apart[:4])))
 
 
 SOUND_LEAD = 0.02  # neo starts a reload sound piece this long before its time (RELOAD_SOUND_LEAD)
