@@ -8,6 +8,9 @@ compiles from its shipped SMDs on disk.
 Requires Blender 5.2.3 or newer and Blender Source Tools 3.4.3 or newer.
 This helper reads viewmodels.blend, and writes SMD exports.
 glue.py beside this script, when present, adds glued clips and reload phase times (its docstring has the rules).
+A family variant (a gun whose .qc includes another gun's ../jinrai_BASE/glued.qci, such as the ZR68-S with the ZR68C)
+compiles the base's glued clips and authors no slot of its own: its export writes its shipped slots only (FAMILY WARN
+for a slot it still has, which is not exported). Exporting a base also exports its variants.
 Before any SMD is written, the range-of-motion check of rom_limits.py runs over every slot of the listed projects
 and fails the export when a ROM:* constraint clamps a keyed pose; the export itself runs with ROM:* muted, so the
 SMDs are the keyed poses (an active Local-Space constraint changes them by float round-off even when nothing clamps).
@@ -24,12 +27,13 @@ worst bone where the slot moves bones more than 10 % faster than any of them (--
 hands and the gun by world speed (the gun also by world turn), fingers by their local turn, parts on the gun
 by their motion on the gun. Bones that move no vertex of reference.smd (Dummy01, Muzzle, ...) are skipped.
 A warning does not fail the export.
-viewmodels.blend is never saved. Each EXPORTED line says CHANGED or UNCHANGED against the files as they were
-before the run. The run ends with "Files to commit:" (every file git shows as changed or new under
-neo/modelsrc/weapons, this run's and earlier ones) or "Nothing changed". A failure prints one line that starts
-with EXPORT FAILED; a CLEANUP line before it lists the new files the failed run had written and removed
-(files it rewrote stay). The output keeps one line per gun, the warnings and every change. Add --verbose after
-the projects to print the rest: the Blender and Source Tools lines, the checks that passed (PACE, KEPT).
+viewmodels.blend is never saved. Each EXPORTED, COMPOSED and PHASES line says CHANGED or UNCHANGED against the file
+as it was before the run; a changed phases file prints its new text. The run ends with "Files to commit:" (every file
+git shows as changed or new under neo/modelsrc/weapons, this run's and earlier ones) or "Nothing changed". A failure
+prints one line that starts with EXPORT FAILED; a CLEANUP line before it lists the new files the failed run had written
+and removed (files it rewrote stay). The output keeps one line per gun, the warnings and every change. Add --verbose
+after the projects to print the rest: the Blender and Source Tools lines, the checks that passed (SEAM, READY, PACE,
+FAMILY, KEPT) and the full phases text.
 """
 from contextlib import contextmanager
 from pathlib import Path
@@ -47,6 +51,8 @@ from mathutils import Euler
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+if __name__ == '__main__':
+    sys.modules['export_viewmodels'] = sys.modules[__name__]  # glue.py imports this file: share one set of globals
 import rom_limits
 if (Path(__file__).resolve().parent / 'glue.py').is_file():
     import glue
@@ -222,6 +228,16 @@ def qc_text(folder):
 def shipped_slots(folder):
     """The slots the project's qc compiles from its own anims/."""
     return set(SHIPPED_SMD.findall(qc_text(folder)))
+
+
+GLUED_INCLUDE = re.compile(r'^\$include\s+"\.\./(jinrai_[^/"]+)/glued\.qci"', re.M)
+
+
+def family_base(folder):
+    """The family base project of a variant (the gun whose glued.qci its .qc includes), or None. A variant compiles the
+    base's glued clips and authors no slot of its own."""
+    bases = [name for name in GLUED_INCLUDE.findall(qc_text(folder)) if name != folder.name]
+    return folder.parent / bases[0] if bases else None
 
 
 def read_markers(scene):
@@ -555,13 +571,22 @@ def open_scenes(path, keep=None):
     return bpy.context.scene
 
 
-def export_project(folder, scene, allow_shipped=False):
+def export_project(folder, scene, allow_shipped=False, markers=None):
     if scene.render.fps != FPS or scene.render.fps_base != 1:
         raise RuntimeError('Scene %s must play at %d fps' % (scene.name, FPS))
     reference = folder / 'reference.smd'
     reference_bytes = reference.read_bytes()
     armature = project_rig(scene)
     rom_limits.set_mute(scene, True)  # this copy of the file is never saved
+    base = family_base(folder)
+    if base:
+        action, keep = armature.animation_data.action, shipped_slots(folder)
+        for slot in [slot for slot in action.slots if slot.name_display not in keep]:
+            print('FAMILY WARN %s has its own slot %s, which is not exported: %s authors the family\'s new slots. '
+                  'Delete the slot' % (scene.name, slot.name_display, base.name))
+            action.slots.remove(slot)  # this copy of the file is never saved
+        if armature.animation_data.action_slot is None:
+            armature.animation_data.action_slot = action.slots[0]
     expected = [folder / 'anims' / (slot.name_display + '.smd')
                 for slot in armature.animation_data.action.slots]
     previous = {path: path.stat().st_mtime_ns if path.exists() else None
@@ -586,6 +611,11 @@ def export_project(folder, scene, allow_shipped=False):
     print('EXPORTED %s %d animation SMD files, %s' % (
         scene.name, len(expected), '%d CHANGED (%s)' % (len(moved), ', '.join(moved)) if moved else 'UNCHANGED'))
     copy_shipped(folder, changed)
+    if base:
+        detail('FAMILY %s compiles the glued clips of %s: no action needed' % (scene.name, base.name))
+        if glue:
+            glue.after_variant(folder, base, read_markers(scene), markers[base.name])
+        return
     if glue:
         glue.after_export(folder, scene)
     shipped = shipped_slots(folder)
@@ -610,14 +640,18 @@ if __name__ == '__main__':
         unknown = [project for project in projects if project not in found or not (root / project).is_dir()]
         if unknown:
             raise RuntimeError('No scene and folder named ' + ', '.join(unknown))
+        variants = [path.name for path in sorted(root.glob('jinrai_*')) if path.name not in projects and
+                    next(path.glob('*.qc'), None) and family_base(path) and family_base(path).name in projects]
+        if variants:
+            print('FAMILY also exporting', ', '.join(variants), '(their markers are checked against the base phases file)')
+            projects += variants
         for project in projects:
             project_rig(found[project])
         check_images()
         check_limits([found[project] for project in projects])
+        markers = {scene.name: read_markers(scene) for scene in found}
         for project in projects:
-            export_project(root / project, open_scenes(root / SOURCE, keep=project), allow_shipped)
-        if glue:
-            glue.build_post_export(root)
+            export_project(root / project, open_scenes(root / SOURCE, keep=project), allow_shipped, markers)
         print_summary()
     except Exception as problem:
         discard_new()

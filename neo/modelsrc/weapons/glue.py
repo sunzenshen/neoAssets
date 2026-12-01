@@ -17,7 +17,8 @@ A sequence's ammo times come before its last frame, and its sounds finish playin
 A family variant (a gun whose .qc includes another gun's ../jinrai_BASE/glued.qci, such as the ZR68-S with the ZR68C)
 compiles the base's glued clips and uses the base's phases file. Its markers (its shipped reload's step markers)
 override the base's; the export fails if that moves a join or changes a time in the base's file. A variant with
-a phases file of its own (the ZR68-S) has it filled from the base's composites.txt and those merged markers.
+a phases file of its own (the ZR68-S) has it filled from the base's composites.txt and those merged markers; a FAMILY
+NOTE says when a marker that moved in the base's file is also a marker of the variant, at another frame.
 """
 from typing import NamedTuple
 import math
@@ -39,6 +40,40 @@ def after_export(folder, scene):
 def after_variant(folder, base, markers, base_markers):
     """Fill a family variant's own phases file from its base's glued clips, or check the base's file against them."""
     fill_phases(folder, *variant_times(folder, base, markers, base_markers), base=base)
+    note_own_markers(folder, base, markers, base_markers)
+
+
+def phases_file(folder):
+    return folder.parents[2] / 'scripts' / ('weapon_%s_reload_phases.txt' % folder.name.partition('_')[2])
+
+
+def moved_markers(path):
+    """The step part of the markers (such as 2_load.sound) whose time changed in this run, in any sequence of the
+    phases file: a clip made of slots has the time of its source slot's marker."""
+    old = read_phases(export.BEFORE[path].decode('ascii'))
+    moved = set()
+    for sequence, steps in read_phases(path.read_text(encoding='ascii')).items():
+        for step, row in steps.items():
+            for key in filter(TIME_KEY.fullmatch, row):
+                was = old.get(sequence, {}).get(step, {}).get(key)
+                if was is not None and was.value != row[key].value:
+                    moved.add(step if key == 'ammo' else step + '.' + key)
+    return moved
+
+
+def note_own_markers(folder, base, markers, base_markers):
+    """Say when a marker the base moved in this run also exists in a variant with a phases file of its own, at another
+    frame: nothing moves the variant's time."""
+    if not phases_file(folder).is_file() or phases_file(base) not in export.BEFORE \
+            or export.file_state(phases_file(base)) == 'UNCHANGED' or export.BEFORE[phases_file(base)] is None:
+        return
+    moved = moved_markers(phases_file(base))
+    apart = ['%s f%d (%s f%d)' % (name, markers[name], base.name.partition('_')[2], base_markers[name])
+             for name in sorted(markers.keys() & base_markers.keys()) if markers[name] != base_markers[name]
+             and name.partition(':')[2] in moved]
+    if apart:
+        print('FAMILY NOTE %s keeps its own phases file and markers, so the change of %s did not move it: %s. Move '
+              'its markers too if the motion should match' % (folder.name, base.name, ', '.join(apart[:4])))
 
 
 SOUND_LEAD = 0.02  # neo starts a reload sound piece this long before its time (RELOAD_SOUND_LEAD)
@@ -55,7 +90,8 @@ def pose(line):
 
 
 def ease_seam(output, joined, target, count):
-    """Spread the gap to the target pose over the last frames; fail on a gap no short ease can hide."""
+    """Spread the gap to the target pose over the last frames; fail on a gap no short ease can hide. Return the
+    SEAM line."""
     distance = angle = 0.0
     count = min(count, len(joined))
     for index, goal in enumerate(target):
@@ -77,8 +113,9 @@ def ease_seam(output, joined, target, count):
             frame[index] = bone + '  ' + ' '.join('%.6f' % value for value in values)
     text = '%s seam gap %.4f u, %.3f deg (blend %d frames)' % (output, distance, angle, count)
     if distance > SEAM_LIMIT_UNITS or angle > SEAM_LIMIT_DEGREES:
-        raise RuntimeError('SEAM TOO FAR ' + text + ': pose the transition\'s last frame on the marked frame')
-    print('SEAM', text)
+        raise RuntimeError('SEAM TOO FAR %s (limit %g u / %g deg): pose the transition\'s last frame on the marked '
+                           'frame' % (text, SEAM_LIMIT_UNITS, SEAM_LIMIT_DEGREES))
+    return 'SEAM %s: ok, limit %g u / %g deg' % (text, SEAM_LIMIT_UNITS, SEAM_LIMIT_DEGREES)
 
 
 def marker_frame(markers, slot, value, part):
@@ -107,7 +144,7 @@ def write_composites(folder, markers, write=True, layout=None):
             continue
         output, *parts = line.split()
         count = int(parts.pop()[6:]) if parts[-1].startswith('blend=') else 3
-        header, joined = None, []
+        header, joined, seams = None, [], []
         for part in parts:
             slot, mark, span = re.match(r'(\w+)([:@]?)(.*)', part).groups()
             part_path = folder / 'anims' / (slot + '.smd')
@@ -130,7 +167,7 @@ def write_composites(folder, markers, write=True, layout=None):
             if layout is not None:
                 layout.append((output, part, first, last))
             if write and joined and first > 0 and count > 0:
-                ease_seam(output, joined, frames[first - 1], count)
+                seams.append(ease_seam(output, joined, frames[first - 1], count))
             for key, frame in times.get(slot, {}).items():
                 if first <= frame <= last:
                     times.setdefault(output, {})[key] = len(joined) + frame - first
@@ -139,10 +176,26 @@ def write_composites(folder, markers, write=True, layout=None):
         if not write:
             continue
         body = [text for time, frame in enumerate(joined) for text in ['time %d' % time] + frame]
-        (folder / 'anims' / (output + '.smd')).write_text(
-            '\n'.join(header + body + ['end']) + '\n', encoding='ascii', newline='\n')
-        print('COMPOSED', output, len(joined), 'frames')
+        target = folder / 'anims' / (output + '.smd')
+        export.remember(target)
+        target.write_text('\n'.join(header + body + ['end']) + '\n', encoding='ascii', newline='\n')
+        state = export.file_state(target)
+        if state == 'CHANGED' or export.VERBOSE:
+            for seam in seams:
+                print(seam)
+            print('COMPOSED', output, len(joined), 'frames', state + describe_change(target, len(joined)))
     return times, joins, sources
+
+
+def describe_change(path, frames):
+    """What differs in a rewritten composite: ' (new file)', ' (N -> M frames)' or ' (poses changed)'; '' if unchanged."""
+    old = export.BEFORE[path]
+    if old is None:
+        return ' (new file)'
+    if export.file_state(path) == 'UNCHANGED':
+        return ''
+    old_frames = old.decode('ascii').count('\ntime ') + old.decode('ascii').startswith('time ')
+    return ' (%d -> %d frames)' % (old_frames, frames) if old_frames != frames else ' (poses changed)'
 
 
 def sound_end(path, name, at):
@@ -195,6 +248,7 @@ def check_ready(folders, path, text):
     """Fail when a sound of a sequence plays past the sequence's last frame, where the gun can fire. The sequence's SMD
     is the first found in the folders' anims/."""
     for sequence, steps in read_phases(text).items():
+        sounds = 0
         smd = next(smd for smd in (folder / 'anims' / (sequence + '.smd') for folder in folders) if smd.is_file())
         ready = (len(export.read_frames(smd)[1]) - 1) / export.FPS
         for row in steps.values():
@@ -205,8 +259,11 @@ def check_ready(folders, path, text):
                 at, name = row[key].value, row[key + '_name'].value
                 end = sound_end(path, name, float(at))
                 if ready < end - 1e-6:
-                    raise RuntimeError('%s ends at %.3f s, before %s ends at %.3f s' % (sequence, ready, name, end))
-                print('READY %s %.3f s >= %s end %.3f s (%s - %.2f + wav)' % (sequence, ready, name, end, at, SOUND_LEAD))
+                    raise RuntimeError('READY: %s ends at %.3f s, before the sound %s ends at %.3f s (the gun could fire '
+                                       'while it plays): lengthen the slot or move the sound marker earlier' % (
+                                           sequence, ready, name, end))
+                sounds += 1
+        export.detail('READY %s ok (%d sounds)' % (sequence, sounds))
 
 
 def step_order(step):
@@ -234,7 +291,7 @@ def check_resume_rows(phases, joins, sources):
 def fill_phases(folder, times, joins, sources, base=None):
     """Set every ammo/sound time in the weapon's ReloadPhases file from the markers. A family variant's glued clips
     are in its base's anims/. A variant without a file of its own checks the base's file instead of writing it."""
-    path = folder.parents[2] / 'scripts' / ('weapon_%s_reload_phases.txt' % folder.name.partition('_')[2])
+    path = phases_file(folder)
     shared = base and not path.is_file()
     if shared:
         path = path.with_name('weapon_%s_reload_phases.txt' % base.name.partition('_')[2])
@@ -260,8 +317,13 @@ def fill_phases(folder, times, joins, sources, base=None):
             raise RuntimeError('%s: variant markers give other times than %s: give the variant its own phases file' % (
                 folder.name, path.name))
         return
+    export.remember(path)
     path.write_text(text, encoding='ascii', newline='\n')
-    print('PHASES', path.name, '\n' + text)
+    state = export.file_state(path)
+    if state == 'UNCHANGED' and not export.VERBOSE:
+        return
+    print('PHASES', path.name, state)
+    print(text)
 
 
 def variant_times(folder, base, markers, base_markers):
