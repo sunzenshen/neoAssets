@@ -507,9 +507,9 @@ sound marker earlier.
 ## Chamber tracking for pistols (MilSO, Tachi)
 
 The MilSO and the Tachi keep their shipped `reload` and `reloadempty` and get no glued clips. Each scene carries two
-markers, `reloadempty:3_cycle` and `reload:3_cycle`, at the ammo credit (the clip's end minus the script's
+markers, `reloadempty:3_cycle` and `reload:3_cycle`, at the ammo credit (see Terms; the clip's end minus the script's
 `ReloadReadyBeforeEnd`: MilSO f50, Tachi f52), and the export writes `weapon_milso_reload_phases.txt` and
-`weapon_tachi_reload_phases.txt` from them: the time the chamber holds a round. A switch after the credit then keeps the chambered round instead of replaying `reloadempty`.
+`weapon_tachi_reload_phases.txt` from them: the time the chamber holds a round. They have no resume clip (see Reload resume animations). A switch after the credit then keeps the chambered round instead of replaying `reloadempty`.
 
 ## Reload resume for the Kyla
 
@@ -648,8 +648,9 @@ Check these gates before you start:
    (`neo/sound/weapons/GUN/GUN_reload_*.wav`), and the sound script entries are a developer's job (Sound pieces). The
    Tachi and the MilSO have none. The step needs a sound piece for a later step too: a clip after the last step plays
    silent.
-2. **Ask before you build one for a pistol.** The Kyla is the only pistol with a resume clip (see Reload resume for the
-   Kyla). On the Tachi and the MilSO it is untested; the Kyla has no step after `2_load`.
+2. **Ask before you build one for a pistol.** The Kyla (a revolver) has a resume clip (see Reload resume for the Kyla).
+   The Tachi and the MilSO (magazine pistols) have none: their phases files hold chamber rows only and no `"resume"`
+   key, and a resume on them is untested. The Kyla has no step after `2_load`.
 3. **A gun in a family needs none of it.** Its base gun authors the clips (Gun families).
 4. **The step is a row of `reload` in the phases file** with no `"resume"` yet.
 
