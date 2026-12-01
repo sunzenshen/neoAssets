@@ -143,16 +143,24 @@ def main():
     if not worker:
         print(python_line())
     if args.dry_run:
-        if not args.compile_only and not has_bpy() and not shutil.which('blender'):
+        export_problem = not args.compile_only and not has_bpy() and not shutil.which('blender')
+        if export_problem:
             print('SETUP: this Python cannot export: no bpy and no blender on PATH (README, Setup step 5)')
+        compile_problem = False
         if not args.export_only:
             compiler, game = find_compiler(), find_game()
             print(f'COMPILER {compiler}' if compiler else compiler_problem())
             print(f'GAME {game}' if game else game_problem())
+            compile_problem = not (compiler and game)
         print(*(f'Would {action} {gun}' for gun in guns), sep='\n')
         print(f'{len(guns)} guns selected')
         flags = ' --export-only' if args.export_only else ' --compile-only' if args.compile_only else ''
-        print(f'nothing was run; next: PYTHON build_all_viewmodels.py{flags}{"".join(" " + gun for gun in args.guns)}')
+        if export_problem:
+            print('nothing was run; next: run this with the Python of README Setup step 5')
+        elif compile_problem:
+            print('nothing was run; next: set the variables above, or add --export-only to skip the compile')
+        else:
+            print(f'nothing was run; next: PYTHON build_all_viewmodels.py{flags}{"".join(" " + gun for gun in args.guns)}')
         return
 
     blender, stage, export = None, 'EXPORT', None

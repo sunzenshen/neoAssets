@@ -17,13 +17,13 @@ puts every shipped SMD back and fails the export, naming the slot, frame and bon
 add --edit-shipped after the projects: the export then prints SHIPPED CHANGED and copies the changed SMD into the NSF
 project too (nsf_GUN/anims/, when its .qc compiles that slot), so both teams play the edited clip.
 After the export, each authored slot (a slot the .qc does not compile from the project's own anims/) is compared with
-the shipped non-fire, non-melee clips of its project: a PACE WARN names the slot, bone and frames where the slot moves
-a bone more than 10 % faster than any of them: hands and the gun by world speed (the gun also by world turn), fingers
+the shipped non-fire, non-melee clips of its project: a PACE WARN line for each slot gives the frames, the number of bones and the worst bone where the slot
+moves bones more than 10 % faster than any of them (--verbose lists each bone): hands and the gun by world speed (the gun also by world turn), fingers
 by their local turn, parts on the gun by their motion on the gun. Bones that move no vertex of reference.smd (Dummy01,
 Muzzle, ...) are skipped. A warning does not fail the export.
 viewmodels.blend is never saved.
-Each EXPORTED line says CHANGED or UNCHANGED against the files as they were before the run. The run ends with "Files to commit:" (the files it changed or created) or
-"Nothing changed". A failure prints one line that starts with EXPORT FAILED; a CLEANUP line before it lists the new
+Each EXPORTED line says CHANGED or UNCHANGED against the files as they were before the run. The run ends with "Files to commit:" (every file git shows as changed or new under neo/modelsrc/weapons and neo/scripts,
+this run's and earlier ones) or "Nothing changed". A failure prints one line that starts with EXPORT FAILED; a CLEANUP line before it lists the new
 files the failed run had written and removed (files it rewrote stay). The output keeps one line per gun, the
 warnings and every change. Add --verbose after the projects to print the rest: the Blender and Source Tools lines, the
 checks that passed (PACE, KEPT).
@@ -35,6 +35,7 @@ import math
 import os
 import re
 import shlex
+import subprocess
 import sys
 import tempfile
 
@@ -114,23 +115,48 @@ def discard_new():
     for path in gone:
         path.unlink()
     if gone:
-        print('CLEANUP removed %d new files this run had written (%s). Files it rewrote stay: run git status' % (
+        print('CLEANUP not kept: removed %d new files this run had written (%s). Files it rewrote stay: run git status' % (
             len(gone), ', '.join(path.name for path in gone)))
 
 
+GIT_PATHS = ('neo/modelsrc/weapons', 'neo/scripts')  # where an export, or a tool run before it, writes files
+
+
+def git_changes(root):
+    """{path: 'new' or ''} for each file git shows as changed or untracked under GIT_PATHS, or {} outside a git checkout."""
+    try:
+        result = subprocess.run(['git', '-C', str(root), 'status', '--porcelain', '-z', '--untracked-files=all', '--',
+                                 *GIT_PATHS], capture_output=True, text=True, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        return {}
+    changes = {}
+    for entry in result.stdout.split('\0'):
+        if len(entry) > 3:
+            changes[root / entry[3:]] = 'new' if entry.startswith('??') else ''
+    return changes
+
+
 def print_summary():
-    """The end of a run: the files to commit, each relative to the repository."""
-    changed = sorted(path for path in BEFORE if file_state(path) == 'CHANGED' and path.is_file())
+    """The end of a run: the files to commit, each relative to the repository. A file the run rewrote is listed even
+    outside git; the files of an earlier run or a hand edit come from git, so they show too."""
+    root = Path(__file__).resolve().parents[3]
+    ran = {path for path in BEFORE if file_state(path) == 'CHANGED' and path.is_file()}
+    changed = git_changes(root)
+    for path in ran:
+        changed.setdefault(path, 'new' if BEFORE[path] is None else '')
     if not changed:
         print('Nothing changed')
         return
     print('Files to commit:')
-    for path in changed:
-        print('  %s%s' % (path.relative_to(Path(__file__).resolve().parents[3]).as_posix(),
-                          ' (new)' if BEFORE[path] is None else ''))
+    for path in sorted(changed):
+        print('  %s%s' % (path.relative_to(root).as_posix(), ' (new)' if changed[path] else ''))
     print('Also commit viewmodels.blend if you saved it, and the compiled models if you compiled.')
-    print(*undo_lines(Path(__file__).resolve().parents[3], [path for path in changed if BEFORE[path] is not None],
-                      [path for path in changed if BEFORE[path] is None]), sep='\n')
+    if len(changed) > len(ran):
+        print('The list is every changed file in the repo, not only this run\'s; the undo lines cover this run\'s files only.')
+    undo = undo_lines(root, [path for path in sorted(ran) if BEFORE[path] is not None],
+                      [path for path in sorted(ran) if BEFORE[path] is None])
+    if undo:
+        print(*undo, sep='\n')
 
 
 def undo_lines(root, rewritten, created):
@@ -326,6 +352,7 @@ def check_pace(folder, authored):
     warned, seen = 0, skin_bones(folder)
     for slot in authored:
         peaks_of, parents = clip_speeds(anims / (slot + '.smd'))
+        found = []  # (excess over the shipped peak, bone, frame, line)
         for bone, peaks in peaks_of.items():
             role, measures = pace_measures(bone, parents[bone], seen)
             for measure, unit, floor in measures:
@@ -333,13 +360,26 @@ def check_pace(folder, authored):
                 limit, source = envelope.get(bone, {}).get(measure, (0.0, 'none'))
                 if peak <= floor or peak <= PACE_MARGIN * max(limit, floor):
                     continue
-                warned += 1
-                print('PACE WARN %s slot %s %s "%s" f%d-%d: %.2f %s, shipped peak %.2f in %s (+%d %%): spread the '
-                      'move over more frames if it reads too fast' % (
-                          folder.name, slot, role, bone, frame - 1, frame, peak, unit, limit, source,
-                          round(100 * (peak / max(limit, floor) - 1))))
+                excess = round(100 * (peak / max(limit, floor) - 1))
+                found.append((excess, bone, frame, '%s "%s" f%d-%d: %.2f %s, shipped peak %.2f in %s (+%d %%)' % (
+                    role, bone, frame - 1, frame, peak, unit, limit, source, excess)))
+        if not found:
+            continue
+        warned += 1
+        worst = max(found)
+        bones = {bone for _, bone, _, _ in found}
+        first, last = min(frame for _, _, frame, _ in found) - 1, max(frame for _, _, frame, _ in found)
+        length = sum(1 for line in (anims / (slot + '.smd')).read_text(encoding='ascii').splitlines()
+                     if line.startswith('time '))
+        advice = ('your last frames jump: spread the move over more frames' if last >= length - 2 else
+                  'spread the move over more frames if it reads too fast')
+        print('PACE WARN %s slot %s f%d-%d: %d %s faster than the shipped clips (worst "%s" +%d %%); %s%s' % (
+            folder.name, slot, first, last, len(bones), 'bone' if len(bones) == 1 else 'bones', worst[1], worst[0],
+            advice, '' if VERBOSE else '; --verbose lists each bone'))
+        for _, _, _, line in sorted(found, reverse=True) if VERBOSE else ():
+            print('  ' + line)
     if warned:
-        print('PACE', folder.name, len(authored), 'authored slots,', warned, 'warnings')
+        print('PACE', folder.name, len(authored), 'authored slots,', warned, 'with warnings')
     else:
         detail('PACE %s %d authored slots, 0 warnings' % (folder.name, len(authored)))
 
