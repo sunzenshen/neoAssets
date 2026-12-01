@@ -21,6 +21,7 @@ exporter does the following:
 
 * It checks the range-of-motion limits of the rigs and stops when a key is outside a limit.
 * It keeps the shipped clips unchanged and stops when one would change.
+* For projects with `composites.txt`, it writes the glued clips and reload phases files.
 
 ## Exporting other animations
 
