@@ -27,13 +27,13 @@ worst bone where the slot moves bones more than 10 % faster than any of them (--
 hands and the gun by world speed (the gun also by world turn), fingers by their local turn, parts on the gun
 by their motion on the gun. Bones that move no vertex of reference.smd (Dummy01, Muzzle, ...) are skipped.
 A warning does not fail the export.
-viewmodels.blend is never saved. Each EXPORTED, COMPOSED and PHASES line says CHANGED or UNCHANGED against the file
-as it was before the run; a changed phases file lists each time as old -> new. The run ends with "Files to commit:" (every file
-git shows as changed or new under neo/modelsrc/weapons, this run's and earlier ones) or "Nothing changed". A failure
-prints one line that starts with EXPORT FAILED; a CLEANUP line before it lists the new files the failed run had written
-and removed (files it rewrote stay). The output keeps one line per gun, the warnings and every change. Add --verbose
-after the projects to print the rest: the Blender and Source Tools lines, the checks that passed (SEAM, READY, PACE,
-FAMILY, KEPT) and the full phases text.
+viewmodels.blend is never saved. Each EXPORTED, COMPOSED and PHASES line says CHANGED or UNCHANGED against the file as
+it was before the run; a changed phases file lists each time as old -> new. The run ends with "Files to commit:" (every
+file git shows as changed or new under neo/modelsrc/weapons and neo/scripts, this run's and earlier ones) or "Nothing
+changed". A failure prints one line that starts with EXPORT FAILED; a CLEANUP line before it lists the new files the
+failed run had written and removed (files it rewrote stay). The output keeps one line per gun, the warnings and every
+change. Add --verbose after the projects to print the rest: the Blender and Source Tools lines, the checks that passed
+(SEAM, READY, PACE, FAMILY, KEPT) and the full phases text.
 """
 from contextlib import contextmanager
 from pathlib import Path
@@ -133,7 +133,7 @@ def discard_new():
               'run git status' % (len(gone), ', '.join(path.name for path in gone)))
 
 
-GIT_PATHS = ('neo/modelsrc/weapons',)  # where an export writes files
+GIT_PATHS = ('neo/modelsrc/weapons', 'neo/scripts')  # where an export, or a tool run before it, writes files
 
 
 def git_changes(root):
@@ -165,8 +165,8 @@ def print_summary():
     if changed and not ran:
         print('UNCHANGED in this run; the files below are uncommitted changes from an earlier run')
     elif len(changed) > len(ran):
-        print('The list below is every changed file under neo/modelsrc/weapons, not only this run\'s; the undo lines '
-              'cover this run\'s files only.')
+        print('The list below is every changed file under neo/modelsrc/weapons and neo/scripts, not only this run\'s; '
+              'the undo lines cover this run\'s files only.')
     print('Files to commit:')
     for path in sorted(changed):
         print('  %s%s' % (path.relative_to(root).as_posix(), ' (new)' if changed[path] else ''))

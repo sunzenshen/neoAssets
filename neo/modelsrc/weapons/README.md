@@ -122,7 +122,7 @@ For example, to pose a slot of the Tachi:
    export in Blender, **Export gun** saves and exports the gun's project and its family variants, if any (see What the
    Viewmodel panel prints).
 6. Commit the files under `Files to commit:` at the end of the export. It lists every changed file under
-   `neo/modelsrc/weapons`, new ones too:
+   `neo/modelsrc/weapons` and `neo/scripts`, new ones too:
    - `viewmodels.blend`, the changed SMDs and the changed phases files. A family variant uses its base gun's phases
      file, so a base-gun edit changes that one file. The ZR68-S is the one variant with a file of its own; the export
      fills it from the ZR68-S's own markers, and from the ZR68C's where it has none (see Gun families).
@@ -483,7 +483,7 @@ A no-op export of all guns prints about 25 lines, in this order:
   sound_name NAME has no wav at PATH` (add the wav, see Sound pieces) and `FAMILY WARN`.
 - `FAMILY NOTE VARIANT has its own phases file and markers ...`: a base-gun change did not move the variant (see
   Change an animation).
-- `Files to commit:` lists every file under `neo/modelsrc/weapons` that git shows as changed or new
+- `Files to commit:` lists every file under `neo/modelsrc/weapons` and `neo/scripts` that git shows as changed or new
   (this run's and earlier ones), or `Nothing changed` says there is none.
 - `Finished export and compile for N guns` (`1 gun`; `Finished export` with `--export-only`) is the success signal.
 
