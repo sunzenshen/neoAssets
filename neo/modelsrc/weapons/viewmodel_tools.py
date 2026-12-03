@@ -269,6 +269,8 @@ class VM_OT_export_gun(ProjectOperator):
             if line.startswith(shown):
                 print(line)
                 self.report({'ERROR'} if line.startswith('EXPORT FAILED') else {'INFO'}, line)
+            elif run.returncode:
+                print(line)  # a failed export: the terminal keeps the lines its failure points to
         verdict = 'EXPORT %s %s (exit code %d)' % (' '.join(projects), 'FAILED' if run.returncode else 'done',
                                                    run.returncode)
         print(verdict)

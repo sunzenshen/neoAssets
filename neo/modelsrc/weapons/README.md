@@ -383,7 +383,7 @@ report of a click.
 | Widen to this slot | `WIDENED BONES for GUN/SLOT; rom_widen.json and rom_spec.json rewritten; N clamps left. Save the file.` |
 | Mute limits, Unmute | `MUTED jinrai_tachi` or `UNMUTED jinrai_tachi` |
 | Team | `TEAM nsf shown` (status bar only) |
-| Export gun | the export's own lines (`EXPORTED`, `PACE`, `CLEANUP`, `Files to commit:`, `Nothing changed`), then one verdict line |
+| Export gun | the export's own lines (`EXPORTED`, `PACE`, `CLEANUP`, `Files to commit:`, `Nothing changed`), then one verdict line. A failed export also prints its other lines in the terminal |
 
 The verdict of **Export gun** is the last line, so it is the status bar text. Success:
 `EXPORT jinrai_tachi done (exit code 0)`. Failure: `EXPORT FAILED: ...` in the terminal and a red pop-up, then the
