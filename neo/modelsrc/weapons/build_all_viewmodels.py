@@ -19,11 +19,18 @@ import sys
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / 'viewmodels.blend'
 TEAMS = ('jinrai', 'nsf')
-BPY_VENV = Path.home() / '.local/venvs/bpy/bin/python'  # where the README, Setup, puts the Python that has bpy
 
 
 def has_bpy():
     return importlib.util.find_spec('bpy') is not None
+
+
+def bpy_imports():
+    try:
+        import bpy  # noqa: F401
+    except Exception:
+        return False
+    return True
 
 
 def python_line():
@@ -79,7 +86,7 @@ COMPILER_HELP = '(README, Setup step 6; on Linux the Wine wrapper is in Compilin
 
 def find_compiler():
     """The compiler path, or None when no compiler file is found."""
-    compiler = os.environ.get('NEO_VIEWMODEL_COMPILER') or shutil.which('studiomdl') or shutil.which('studiomdl.exe')
+    compiler = os.environ.get('NEO_VIEWMODEL_COMPILER') or shutil.which('studiomdl')
     if not compiler and os.name == 'nt':
         steam = Path(os.environ.get('ProgramFiles(x86)', 'C:/Program Files (x86)')) / 'Steam'
         compiler = steam / 'steamapps/common/Source SDK Base 2013 Multiplayer/bin/studiomdl.exe'
@@ -128,8 +135,7 @@ def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if worker else sys.argv[1:]
     available = {qc.parent.name.partition('_')[2] for team in TEAMS for qc in ROOT.glob(f'{team}_*/*.qc')}
     parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog='Measured with bpy 5.2.3 and Wine on a Ryzen 7 8845HS: about 4 s for one gun with --export-only.')
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('guns', nargs='*', help='Gun folder suffixes, such as tachi or zr68c (default: all)')
     stages = parser.add_mutually_exclusive_group()
     stages.add_argument('--export-only', action='store_true', help='Export animations without compiling')
@@ -150,9 +156,9 @@ def main():
     if not worker:
         print(python_line())
     if args.dry_run:
-        export_problem = not args.compile_only and not has_bpy() and not shutil.which('blender')
+        export_problem = not args.compile_only and not bpy_imports() and not shutil.which('blender')
         if export_problem:
-            print('SETUP: this Python cannot export: no bpy and no blender on PATH (README, Setup step 5)')
+            print('SETUP: this Python cannot export: no working bpy and no blender on PATH (README, Setup step 5)')
         compile_problem = False
         if not args.export_only:
             compiler, game = find_compiler(), find_game()
@@ -192,10 +198,8 @@ def main():
                         sys.exit(f'EXPORT FAILED: Cannot start the Blender export: {reason}. Check that Blender '
                                  'Source Tools 3.4.3 is installed (README, Setup)')
                     sys.exit(f'EXPORT FAILED: This Python ({sys.executable}) has no bpy and blender is not on PATH. '
-                             + (f'Run the build with the Python that has bpy: {BPY_VENV} build_all_viewmodels.py'
-                                if BPY_VENV.is_file() else
-                                'Run the build with a Python 3.13 that has bpy (python -m pip install bpy==5.2.3), '
-                                'or add Blender 5.2.3 or newer to PATH (README, Setup step 5)'))
+                             'Run the build with a Python 3.13 that has bpy (python -m pip install bpy==5.2.3), '
+                             'or add Blender 5.2.3 or newer to PATH (README, Setup step 5)')
                 print('Using blender on PATH to export (this Python cannot: ' + ' '.join(str(problem).split()) + ')',
                       flush=True)
         stage = 'COMPILE'

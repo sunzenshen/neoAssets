@@ -12,8 +12,8 @@ Setup is the hard part; do it once. Then:
    Fix any line that names a problem. `PYTHON` is the Python of Setup, step 5 (Terms, below, explains the other words), for example `~/.local/venvs/bpy/bin/python`.
 3. `PYTHON build_all_viewmodels.py --export-only tachi`: it prints `Nothing changed`, then `Finished export for 1 gun`.
 4. `git status`: it lists nothing.
-5. To drop a trial: `git checkout -- .` in the repo root (it reverts every uncommitted edit,
-   `viewmodels.blend` included), and delete the new files that `git status` lists as untracked.
+5. To drop a trial: run the `To go back` lines the export printed; they name only the files it wrote.
+   `git checkout -- viewmodels.blend` drops edits to the `.blend`.
 
 The text block `README_ANIMATOR` inside `viewmodels.blend` is older; this README wins. The `.blend` is not edited for it.
 
@@ -88,7 +88,8 @@ On Windows, the commands in this file work in PowerShell and in Command Prompt a
 ## Change an animation (quick recipe)
 
 After Setup, save `viewmodels.blend` and run `PYTHON build_all_viewmodels.py` from this folder to export and compile every
-gun. Add `--export-only` to skip the compile, or a gun name (`tachi`) to build one gun: about 4 s.
+gun. Add `--export-only` to skip the compile, or a gun name (`tachi`) to build one gun; `--export-only tachi` takes
+about 4 s.
 
 For example, to pose a slot of the Tachi:
 
@@ -353,7 +354,7 @@ A no-op export of all guns prints about 6 lines, in this order:
   not the repository: a run after an edit says `UNCHANGED in this run; the files below are uncommitted changes from
   an earlier run`.
 - `PACE ok PROJECT slot SLOT` for each slot this run wrote differently, or `PACE WARN` with the fix. A slot this run
-  did not change prints no line; `--verbose` shows the check ran for it.
+  did not change prints only its `PACE WARN`; `--verbose` shows the check ran for it.
 - `Files to commit:` lists every file under `neo/modelsrc/weapons` that git shows as changed or new
   (this run's and earlier ones), or `Nothing changed` says there is none.
 - `Finished export and compile for N guns` (`1 gun`; `Finished export` with `--export-only`) is the success signal.

@@ -186,7 +186,7 @@ def undo_lines(root, rewritten, created):
         lines.append('To go back to the last commit: git -C %s checkout -- %s' % (
             quote(root.as_posix()), names(rewritten)))
     if created:
-        lines.append('%s the new files (checkout leaves them): git -C %s clean -f -- %s' % (
+        lines.append('%s the untracked files this run wrote (checkout leaves them): git -C %s clean -f -- %s' % (
             'Then delete' if rewritten else 'To go back, delete', quote(root.as_posix()), names(created)))
     return lines
 
