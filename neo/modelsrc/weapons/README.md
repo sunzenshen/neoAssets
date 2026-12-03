@@ -12,7 +12,8 @@ Setup is the hard part; do it once. Then:
    Fix any line that names a problem. `PYTHON` is the Python of Setup, step 5 (Terms, below, explains the other words), for example `~/.local/venvs/bpy/bin/python`.
 3. `PYTHON build_all_viewmodels.py --export-only tachi`: it prints `Nothing changed`, then `Finished export for 1 gun`.
 4. `git status`: it lists nothing.
-5. To drop a trial: `git checkout -- .` in the repo root, and delete the new files that `git status` lists as untracked.
+5. To drop a trial: `git checkout -- .` in the repo root (it reverts every uncommitted edit,
+   `viewmodels.blend` included), and delete the new files that `git status` lists as untracked.
 
 The text block `README_ANIMATOR` inside `viewmodels.blend` is older; this README wins. The `.blend` is not edited for it.
 
@@ -23,7 +24,7 @@ on PATH)` works too: the export then runs in Blender. `no bpy` alone means this 
 
 | term | meaning |
 | :-- | :-- |
-| `PYTHON` | the Python that runs the build scripts: one that has `bpy`, or any Python 3 with `blender` on PATH (Setup, step 5). |
+| `PYTHON` | the Python that runs the build scripts: one that has `bpy`, or any Python 3.8 or newer with `blender` on PATH (Setup, step 5). |
 | viewmodel | the first-person model of a gun with its arms. |
 | team | Jinrai or NSF. Each gun has one viewmodel for each team. |
 | scene | a Blender scene: one gun's workspace in `viewmodels.blend`, called `jinrai_GUN`. A scene is a project. |
@@ -59,7 +60,7 @@ on PATH)` works too: the export then runs in Blender. `no bpy` alone means this 
      In a virtual environment `PYTHON` is that environment's python, for example `~/.local/venvs/bpy/bin/python`. No
      `blender` is needed on PATH then. If `bpy` cannot find the add-on, set `BLENDER_USER_SCRIPTS` to Blender's
      `5.2/scripts` folder that contains `addons/io_scene_valvesource`; or
-   - any Python 3 with the folder of `blender` (`blender.exe`) on PATH: the build then runs the export in Blender.
+   - any Python 3.8 or newer with the folder of `blender` (`blender.exe`) on PATH: the build then runs the export in Blender.
 
    Check it with `PYTHON build_all_viewmodels.py --dry-run`: the first line reads `Python: PATH, bpy 5.2.3`, or
    `Python: PATH, no bpy (blender found on PATH)` for the second choice.
@@ -317,14 +318,14 @@ the file it replaced:
 - A real change: every shipped SMD of the project is put back and the export fails. The line says what differs,
   for example `reloadempty: length 64 -> 66 frames; keys differ on frames 54-63 (compared over the first 64 frames);
   54 bones changed; biggest move: 2.76 units ("Dummy01", frame 59)` (length, frames, bones, and the biggest move and
-  turn). The fix is to undo the edit in
-  Blender (File > Revert, or delete the keys), or to export again with `--edit-shipped`.
+  turn). The fix is to undo the edit in Blender (Ctrl+Z, or delete the keys) and save, or to export again with
+  `--edit-shipped`.
 - A change you mean: add `--edit-shipped`: `PYTHON build_all_viewmodels.py --export-only --edit-shipped tachi`. The
   export prints `SHIPPED CHANGED` with the same description for each changed file and copies it into `nsf_GUN/anims/`
   when the NSF `.qc` compiles that slot, so the NSF model plays the edited clip too. It also checks the pace of the
   edited slot, against all shipped clips including the old version of that slot (the `PACE WARN` line says
   `edited shipped slot`). The check runs in the run that changes the file: the next run finds the SMD already
-  edited and checks nothing. To see it again, run `git checkout -- neo/modelsrc/weapons/jinrai_GUN/anims/SLOT.smd`
+  edited and checks nothing. To see it again, run `git checkout -- jinrai_GUN/anims/SLOT.smd`
   and export again.
 
 After the export, it checks the pace of each authored slot (a slot the project's `.qc` does

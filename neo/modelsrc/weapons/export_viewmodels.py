@@ -516,7 +516,7 @@ def guard_shipped(folder, before, allow):
     for path, (old, _) in changed.items():
         path.write_bytes(old)
     raise RuntimeError('Shipped slots of %s changed: %s. Shipped slots stay the original clip; the SMDs were put '
-                       'back. Undo the edit in Blender (File > Revert, or delete the keys). If the change is '
+                       'back. Undo the edit in Blender (Ctrl+Z, or delete the keys) and save. If the change is '
                        'meant, run this again with %s; both teams then get the edited clip' % (
                            folder.name, '; '.join('%s: %s' % (path.stem, change)
                                                  for path, (_, change) in changed.items()),

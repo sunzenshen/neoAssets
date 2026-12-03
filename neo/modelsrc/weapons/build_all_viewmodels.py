@@ -1,8 +1,8 @@
 """Export the saved viewmodel animations and compile both teams' models.
 
 Run: PYTHON build_all_viewmodels.py [GUN ...] [--export-only | --compile-only] [--edit-shipped] [--dry-run] [--verbose]
-PYTHON is the Python of README, Setup step 5: one that has bpy, or any Python 3 with blender on PATH. The first line
-of every run says which: "Python: PATH, bpy 5.2.3" or "Python: PATH, no bpy (blender found on PATH)".
+PYTHON is the Python of README, Setup step 5: one that has bpy, or any Python 3.8 or newer with blender on PATH.
+The first line of every run says which: "Python: PATH, bpy 5.2.3" or "Python: PATH, no bpy (blender found on PATH)".
 An export ends with "Files to commit:" (the files it changed or created) or "Nothing changed", and a failure prints one
 line that starts with EXPORT FAILED or COMPILE FAILED. The default output keeps the lines that need a person: one line
 per gun, every warning, every change. --verbose adds the checks that passed and the Blender and Source Tools
@@ -30,7 +30,10 @@ def python_line():
     """The Python that runs this build and whether it has bpy: the first thing a failing run needs to show."""
     if not has_bpy():
         return f'Python: {sys.executable}, no bpy' + (' (blender found on PATH)' if shutil.which('blender') else '')
-    import bpy
+    try:
+        import bpy
+    except Exception as problem:  # installed but broken: the export can still run in blender on PATH
+        return f'Python: {sys.executable}, bpy import failed: {" ".join(str(problem).split())}'
     return f'Python: {sys.executable}, bpy {bpy.app.version_string}'
 
 
@@ -163,7 +166,8 @@ def main():
         if export_problem:
             print('nothing was run; next: run this with the Python of README Setup step 5')
         elif compile_problem:
-            print('nothing was run; next: set the variables above, or add --export-only to skip the compile')
+            print('nothing was run; next: set the variables above'
+                  + ('' if args.compile_only else ', or add --export-only to skip the compile'))
         else:
             print(f'nothing was run; next: PYTHON build_all_viewmodels.py{flags}'
                   f'{"".join(" " + gun for gun in args.guns)}')

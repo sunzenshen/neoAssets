@@ -263,7 +263,7 @@ class VM_OT_export_gun(ProjectOperator):
         bpy.ops.wm.save_mainfile()
         run = subprocess.run([bpy.app.binary_path, '--background', '--python-exit-code', '1', '--python',
                               str(root / 'export_viewmodels.py'), '--'] + projects,
-                             cwd=root, capture_output=True, text=True)
+                             cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         shown = RESULT_LINES + (export.glue.RESULT_LINES if export.glue else ())
         for line in run.stdout.splitlines():
             if line.startswith(shown):
