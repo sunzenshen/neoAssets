@@ -159,8 +159,8 @@ def print_summary():
     if changed and not ran:
         print('UNCHANGED in this run; the files below are uncommitted changes from an earlier run')
     elif len(changed) > len(ran):
-        print('The list below is every changed file in the repo, not only this run\'s; the undo lines cover '
-              'this run\'s files only.')
+        print('The list below is every changed file under neo/modelsrc/weapons, not only this run\'s; the undo lines '
+              'cover this run\'s files only.')
     print('Files to commit:')
     for path in sorted(changed):
         print('  %s%s' % (path.relative_to(root).as_posix(), ' (new)' if changed[path] else ''))
@@ -172,9 +172,9 @@ def print_summary():
 
 
 def undo_lines(root, rewritten, created):
-    """The commands that go back to the last commit: git puts back the files it rewrote; checkout does not remove
-    the files it created (untracked), so `git clean` deletes those by name. Paths are relative to the repository
-    root. Return the lines."""
+    """The commands that go back to the last commit: git checkout puts back the tracked files; it does not remove
+    untracked files, so `git clean` deletes those by name. Paths are relative to the repository root. Return the
+    lines."""
     def quote(text):
         return '"%s"' % text if os.name == 'nt' else shlex.quote(text)
 
@@ -576,9 +576,9 @@ def export_project(folder, scene, allow_shipped=False):
         scene = bpy.data.scenes[name]  # the export replaces the scene's Python object
         if result != {'FINISHED'}:
             raise RuntimeError('Source Tools export failed: ' + str(result))
-    if any(not path.is_file() or path.stat().st_mtime_ns == previous[path]
-           for path in expected):
-        raise RuntimeError('Source Tools did not freshly export every expected SMD')
+        if any(not path.is_file() or path.stat().st_mtime_ns == previous[path]
+               for path in expected):
+            raise RuntimeError('Source Tools did not freshly export every expected SMD: see its lines above')
     if reference.read_bytes() != reference_bytes:
         raise RuntimeError('The preview mesh must not overwrite reference.smd')
     changed = guard_shipped(folder, before, allow_shipped)  # {changed SMD: its old bytes}

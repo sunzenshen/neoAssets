@@ -33,7 +33,7 @@ bl_info = {'name': 'Viewmodel tools (NT;RE)', 'blender': (5, 2, 0), 'category': 
            'location': '3D Viewport > Sidebar > Viewmodel'}
 
 RESULT_LINES = ('ROM CHECK', 'EXPORTED', 'KEPT', 'SHIPPED', 'PACE', 'EXPORT FAILED', 'CLEANUP', 'Files to commit',
-                'Nothing changed', 'To go back', 'Then delete', 'UNCHANGED in this run', '  ')
+                'Nothing changed', 'To go back', 'Then delete', 'UNCHANGED in this run', 'The list below', '  ')
 TEAM_KEY = 'team'  # custom property merge_teams.py sets on each team's preview collection
 KIND_CACHE = {}  # (project, slot) -> kind text; the .qc files do not change while Blender runs
 

@@ -10,7 +10,7 @@ Setup is the hard part; do it once. Then:
 1. Install the tools: Setup, steps 1-6.
 2. `PYTHON build_all_viewmodels.py --dry-run`: the first lines name your Python, the compiler and the game folder.
    Fix any line that names a problem. `PYTHON` is the Python of Setup, step 5 (Terms, below, explains the other words), for example `~/.local/venvs/bpy/bin/python`.
-3. `PYTHON build_all_viewmodels.py --export-only tachi`: it ends with `Nothing changed`.
+3. `PYTHON build_all_viewmodels.py --export-only tachi`: it prints `Nothing changed`, then `Finished export for 1 gun`.
 4. `git status`: it lists nothing.
 5. To drop a trial: `git checkout -- .` in the repo root, and delete the new files that `git status` lists as untracked.
 
@@ -18,11 +18,12 @@ The text block `README_ANIMATOR` inside `viewmodels.blend` is older; this README
 
 ## Terms
 
-A glossary: look a word up when you meet it. A run prints `Python: PATH, bpy VERSION` first; `no bpy` there means this is the wrong Python.
+A glossary: look a word up when you meet it. A run prints `Python: PATH, bpy VERSION` first. `no bpy (blender found
+on PATH)` works too: the export then runs in Blender. `no bpy` alone means this Python cannot export.
 
 | term | meaning |
 | :-- | :-- |
-| `PYTHON` | the Python that runs the build scripts; it has `bpy` (Setup, step 5). |
+| `PYTHON` | the Python that runs the build scripts: one that has `bpy`, or any Python 3 with `blender` on PATH (Setup, step 5). |
 | viewmodel | the first-person model of a gun with its arms. |
 | team | Jinrai or NSF. Each gun has one viewmodel for each team. |
 | scene | a Blender scene: one gun's workspace in `viewmodels.blend`, called `jinrai_GUN`. A scene is a project. |
@@ -60,7 +61,8 @@ A glossary: look a word up when you meet it. A run prints `Python: PATH, bpy VER
      `5.2/scripts` folder that contains `addons/io_scene_valvesource`; or
    - any Python 3 with the folder of `blender` (`blender.exe`) on PATH: the build then runs the export in Blender.
 
-   Check it with `PYTHON build_all_viewmodels.py --dry-run`: the first line reads `Python: PATH, bpy 5.2.3`.
+   Check it with `PYTHON build_all_viewmodels.py --dry-run`: the first line reads `Python: PATH, bpy 5.2.3`, or
+   `Python: PATH, no bpy (blender found on PATH)` for the second choice.
 6. Install the Steam tool **Source SDK Base 2013 Multiplayer**. Set `NEO_VIEWMODEL_GAME` to the `game/neo` folder
    of your neo checkout (the folder containing `gameinfo.txt`) if that checkout is not next to neoAssets. Set
    `NEO_VIEWMODEL_COMPILER` to the full path of `studiomdl.exe` (on Linux, a Wine wrapper: see Compiling models) if it
@@ -108,10 +110,10 @@ For example, to pose a slot of the Tachi:
      that say `same animations as repo` (see Compiling models). The repo tracks the compiled models with the sources.
    - Do not commit `*.blend1`: Blender writes it as a backup on every save, and git ignores it.
 
-The export prints the undo commands after `Files to commit:`: `git checkout` for the files it rewrote and `git clean`
-for the new files it created, each by name. To undo a whole trial instead, run `git checkout -- .` in the repo root:
-it reverts every uncommitted edit, `viewmodels.blend` included, and leaves new files (`git status` lists them as
-untracked): delete those by name.
+The export prints the undo commands after `Files to commit:`: `git checkout` for the tracked files it changed and
+`git clean` for the untracked files it wrote, each by name. To undo a whole trial instead, run `git checkout -- .` in
+the repo root: it reverts every uncommitted edit, `viewmodels.blend` included, and leaves new files (`git status`
+lists them as untracked): delete those by name.
 
 ### Retime a step
 
@@ -283,7 +285,7 @@ Run `PYTHON build_all_viewmodels.py` after saving to export and compile all guns
 compiling. To limit the build, give gun names such as `tachi`. Add `--verbose` to
 print everything: the lines of the checks that passed, the Blender and Source Tools lines and the studiomdl text.
 
-`--dry-run` lists the work and loads no Blender. Its first lines are the setup: `Python: PATH, bpy VERSION`, then
+`--dry-run` lists the work and opens no `.blend`. Its first lines are the setup: `Python: PATH, bpy VERSION`, then
 `SETUP: this Python cannot export` when it cannot (use the Python of Setup, step 5), then, when it compiles,
 `COMPILER PATH` and `GAME PATH`. A problem line names the variable, says whether it is not set or set to a missing
 path, and points to Setup, step 6. Then come one `Would ...` line per gun and the last line, `nothing was run; next: ...`:
@@ -313,8 +315,9 @@ the file it replaced:
 
 - A difference of float round-off only (2e-6 or less): the old file is put back (`KEPT`, shown with `--verbose`).
 - A real change: every shipped SMD of the project is put back and the export fails. The line says what differs,
-  for example `reloadempty: length 64 -> 66 frames; keys differ on frames 54-63; 54 bones changed; biggest move: 2.76
-  units ("Dummy01", frame 59)` (length, frames, bones, and the biggest move and turn). The fix is to undo the edit in
+  for example `reloadempty: length 64 -> 66 frames; keys differ on frames 54-63 (compared over the first 64 frames);
+  54 bones changed; biggest move: 2.76 units ("Dummy01", frame 59)` (length, frames, bones, and the biggest move and
+  turn). The fix is to undo the edit in
   Blender (File > Revert, or delete the keys), or to export again with `--edit-shipped`.
 - A change you mean: add `--edit-shipped`: `PYTHON build_all_viewmodels.py --export-only --edit-shipped tachi`. The
   export prints `SHIPPED CHANGED` with the same description for each changed file and copies it into `nsf_GUN/anims/`
@@ -348,8 +351,8 @@ A no-op export of all guns prints about 6 lines, in this order:
   `M CHANGED (reload.smd, ...)` and names the SMDs that changed. `UNCHANGED` means the SMDs equal the files on disk,
   not the repository: a run after an edit says `UNCHANGED in this run; the files below are uncommitted changes from
   an earlier run`.
-- `PACE ok GUN slot SLOT` for each slot this run wrote differently, or `PACE WARN` with the fix. A slot this run did not
-  change prints no line; `--verbose` shows the check ran for it.
+- `PACE ok PROJECT slot SLOT` for each slot this run wrote differently, or `PACE WARN` with the fix. A slot this run
+  did not change prints no line; `--verbose` shows the check ran for it.
 - `Files to commit:` lists every file under `neo/modelsrc/weapons` that git shows as changed or new
   (this run's and earlier ones), or `Nothing changed` says there is none.
 - `Finished export and compile for N guns` (`1 gun`; `Finished export` with `--export-only`) is the success signal.

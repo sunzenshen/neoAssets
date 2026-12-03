@@ -1,8 +1,8 @@
 """Export the saved viewmodel animations and compile both teams' models.
 
 Run: PYTHON build_all_viewmodels.py [GUN ...] [--export-only | --compile-only] [--edit-shipped] [--dry-run] [--verbose]
-PYTHON is the Python that has bpy (README, Setup). The first line of every run says which Python it is and whether it
-has bpy: "Python: PATH, bpy 5.2.3".
+PYTHON is the Python of README, Setup step 5: one that has bpy, or any Python 3 with blender on PATH. The first line
+of every run says which: "Python: PATH, bpy 5.2.3" or "Python: PATH, no bpy (blender found on PATH)".
 An export ends with "Files to commit:" (the files it changed or created) or "Nothing changed", and a failure prints one
 line that starts with EXPORT FAILED or COMPILE FAILED. The default output keeps the lines that need a person: one line
 per gun, every warning, every change. --verbose adds the checks that passed and the Blender and Source Tools
@@ -136,7 +136,7 @@ def main():
                         'then get the edited clip (README, Exporting animations)')
     parser.add_argument('--verbose', action='store_true', help='Also print the checks that passed and the Blender and '
                         'Source Tools lines')
-    parser.add_argument('--dry-run', action='store_true', help='List the selected work without loading Blender')
+    parser.add_argument('--dry-run', action='store_true', help='List the selected work without opening the .blend')
     args = parser.parse_intermixed_args(argv)
     if args.compile_only and args.edit_shipped:
         parser.error('--edit-shipped has no effect with --compile-only')
@@ -184,13 +184,14 @@ def main():
                 if not blender:
                     no_bpy = isinstance(problem, ModuleNotFoundError) and problem.name == 'bpy'
                     reason = ' '.join(str(problem).split())
+                    if not no_bpy:
+                        sys.exit(f'EXPORT FAILED: Cannot start the Blender export: {reason}. Check that Blender '
+                                 'Source Tools 3.4.3 is installed (README, Setup)')
                     sys.exit(f'EXPORT FAILED: This Python ({sys.executable}) has no bpy and blender is not on PATH. '
                              + (f'Run the build with the Python that has bpy: {BPY_VENV} build_all_viewmodels.py'
-                                if no_bpy and BPY_VENV.is_file() else
+                                if BPY_VENV.is_file() else
                                 'Run the build with a Python 3.13 that has bpy (python -m pip install bpy==5.2.3), '
-                                'or add Blender 5.2.3 or newer to PATH (README, Setup step 5)' if no_bpy else
-                                f'Cannot start the Blender export: {reason}. Check that Blender Source Tools 3.4.3 '
-                                'is installed (README, Setup)'))
+                                'or add Blender 5.2.3 or newer to PATH (README, Setup step 5)'))
                 print('Using blender on PATH to export (this Python cannot: ' + ' '.join(str(problem).split()) + ')',
                       flush=True)
         stage = 'COMPILE'
