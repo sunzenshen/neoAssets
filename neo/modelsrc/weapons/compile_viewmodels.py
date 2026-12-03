@@ -6,11 +6,11 @@ Each PROJECT is a folder beside this script that contains one .qc file (it may $
 The game path must contain gameinfo.txt.
 Compilation uses a temporary game configuration because SDK tools cannot resolve the client's appid search path.
 The resulting model files are copied to the chosen destination, while gameinfo.txt is not changed.
-The output is one line per call: how many files were installed and where, and for each model whether it matches the copy in
-neo/models/weapons/ (the repo copy). A compile with no change can still differ from the repo copy by a few bytes,
-because studiomdl leaves some pointer slots in the .mdl uninitialized: "same animations as repo" says that is all
-it is. Commit a compiled model only when it says CHANGED or new: the run then prints the command that copies it into
-the repo. --verbose prints the studiomdl text and each path.
+The output is one line per call: how many files were installed and where, and for each model whether it matches the
+copy in neo/models/weapons/ (the repo copy). A compile with no change can still differ from the repo copy by a few
+bytes, because studiomdl leaves some pointer slots in the .mdl uninitialized: "same animations as repo" says that
+is all it is. Commit a compiled model only when it says CHANGED or new: the run then prints the command that copies
+it into the repo. --verbose prints the studiomdl text and each path.
 """
 import argparse
 import os

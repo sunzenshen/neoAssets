@@ -14,20 +14,22 @@ SMDs are the keyed poses (an active Local-Space constraint changes them by float
 The shipped slots (the SMDs the project's .qc compiles from its own anims/) stay the original clips: after Source
 Tools writes them, a rewrite that differs only by float round-off gets its old bytes back (KEPT), and a real change
 puts every shipped SMD back and fails the export, saying what changed (the length, the frames and bones, the biggest
-move and turn). To change a shipped clip on purpose, add --edit-shipped after the projects (build_all_viewmodels.py takes
-the same flag): the export then prints SHIPPED CHANGED and copies the changed SMD into the NSF project too (nsf_GUN/anims/, when its .qc compiles that slot), so both teams play the edited clip.
-After the export, each authored slot (a slot the .qc does not compile from the project's own anims/) and each shipped slot
-edited with --edit-shipped (against its old clip too) is compared with
-the shipped non-fire, non-melee clips of its project: a PACE WARN line for each slot gives the frames, the number of bones and the worst bone where the slot
-moves bones more than 10 % faster than any of them (--verbose lists each bone): hands and the gun by world speed (the gun also by world turn), fingers
-by their local turn, parts on the gun by their motion on the gun. Bones that move no vertex of reference.smd (Dummy01,
-Muzzle, ...) are skipped. A warning does not fail the export.
-viewmodels.blend is never saved.
-Each EXPORTED line says CHANGED or UNCHANGED against the files as they were before the run. The run ends with "Files to commit:" (every file git shows as changed or new under neo/modelsrc/weapons,
-this run's and earlier ones) or "Nothing changed". A failure prints one line that starts with EXPORT FAILED; a CLEANUP line before it lists the new
-files the failed run had written and removed (files it rewrote stay). The output keeps one line per gun, the
-warnings and every change. Add --verbose after the projects to print the rest: the Blender and Source Tools lines, the
-checks that passed (PACE, KEPT).
+move and turn). To change a shipped clip on purpose, add --edit-shipped after the projects
+(build_all_viewmodels.py takes the same flag): the export then prints SHIPPED CHANGED and copies the changed SMD
+into the NSF project too (nsf_GUN/anims/, when its .qc compiles that slot), so both teams play the edited clip.
+After the export, each authored slot (a slot the .qc does not compile from the project's own anims/) and each
+shipped slot edited with --edit-shipped (against its old clip too) is compared with the shipped non-fire,
+non-melee clips of its project: a PACE WARN line for each slot gives the frames, the number of bones and the
+worst bone where the slot moves bones more than 10 % faster than any of them (--verbose lists each bone):
+hands and the gun by world speed (the gun also by world turn), fingers by their local turn, parts on the gun
+by their motion on the gun. Bones that move no vertex of reference.smd (Dummy01, Muzzle, ...) are skipped.
+A warning does not fail the export.
+viewmodels.blend is never saved. Each EXPORTED line says CHANGED or UNCHANGED against the files as they were
+before the run. The run ends with "Files to commit:" (every file git shows as changed or new under
+neo/modelsrc/weapons, this run's and earlier ones) or "Nothing changed". A failure prints one line that starts
+with EXPORT FAILED; a CLEANUP line before it lists the new files the failed run had written and removed
+(files it rewrote stay). The output keeps one line per gun, the warnings and every change. Add --verbose after
+the projects to print the rest: the Blender and Source Tools lines, the checks that passed (PACE, KEPT).
 """
 from contextlib import contextmanager
 from pathlib import Path
@@ -121,15 +123,16 @@ def discard_new():
     for path in gone:
         path.unlink()
     if gone:
-        print('CLEANUP not kept: removed %d new files this run had written (%s). Files it rewrote stay: run git status' % (
-            len(gone), ', '.join(path.name for path in gone)))
+        print('CLEANUP not kept: removed %d new files this run had written (%s). Files it rewrote stay: '
+              'run git status' % (len(gone), ', '.join(path.name for path in gone)))
 
 
 GIT_PATHS = ('neo/modelsrc/weapons',)  # where an export writes files
 
 
 def git_changes(root):
-    """{path: 'new' or ''} for each file git shows as changed or untracked under GIT_PATHS, or {} outside a git checkout."""
+    """{path: 'new' or ''} for each file git shows as changed or untracked under GIT_PATHS, or {} outside a git
+    checkout."""
     try:
         result = subprocess.run(['git', '-C', str(root), 'status', '--porcelain', '-z', '--untracked-files=all', '--',
                                  *GIT_PATHS], capture_output=True, text=True, check=True)
@@ -156,7 +159,8 @@ def print_summary():
     if changed and not ran:
         print('UNCHANGED in this run; the files below are uncommitted changes from an earlier run')
     elif len(changed) > len(ran):
-        print('The list below is every changed file in the repo, not only this run\'s; the undo lines cover this run\'s files only.')
+        print('The list below is every changed file in the repo, not only this run\'s; the undo lines cover '
+              'this run\'s files only.')
     print('Files to commit:')
     for path in sorted(changed):
         print('  %s%s' % (path.relative_to(root).as_posix(), ' (new)' if changed[path] else ''))
@@ -403,8 +407,9 @@ def check_pace(folder, authored, edited=None, touched=()):
         advice = ('your last frames jump: spread the move over more frames' if last >= length - 2 else
                   'spread the move over more frames if it reads too fast')
         print('PACE WARN %s slot %s%s f%d-%d: %d %s faster than the shipped clips (worst "%s" +%d %%); %s%s' % (
-            folder.name, slot, ' (edited shipped slot)' if slot in edited else '', first, last, len(bones), 'bone' if len(bones) == 1 else 'bones', worst[1], worst[0],
-            advice, '' if VERBOSE else '; --verbose lists each bone'))
+            folder.name, slot, ' (edited shipped slot)' if slot in edited else '', first, last, len(bones),
+            'bone' if len(bones) == 1 else 'bones', worst[1], worst[0], advice,
+            '' if VERBOSE else '; --verbose lists each bone'))
         for _, _, _, line in sorted(found, reverse=True) if VERBOSE else ():
             print('  ' + line)
     if warned:
@@ -467,21 +472,24 @@ def smd_change(old, new):
             if len(x) != len(y) or x[0] != y[0] or not gaps or max(gaps) > SHIPPED_TOLERANCE:
                 frame_differs = True
                 bones.add(names.get(x[0], x[0]))
-                for kind, gap in (('moves', max(gaps[:3], default=0.0)), ('turns', math.degrees(max(gaps[3:], default=0.0)))):
+                for kind, gap in (('moves', max(gaps[:3], default=0.0)),
+                                  ('turns', math.degrees(max(gaps[3:], default=0.0)))):
                     if gap > biggest[kind][0]:
                         biggest[kind] = gap, names.get(x[0], x[0]), time
         if frame_differs:
             differ.append(time)
     if differ:
         notes.append('keys differ on %s %s' % ('frame' if len(differ) == 1 else 'frames', frame_ranges(differ)) + (
-            ' (compared over the first %d frames)' % min(len(old_frames), len(new_frames)) if len(old_frames) != len(new_frames) else ''))
+            ' (compared over the first %d frames)' % min(len(old_frames), len(new_frames))
+            if len(old_frames) != len(new_frames) else ''))
         notes.append('%d %s changed' % (len(bones), 'bone' if len(bones) == 1 else 'bones'))
         for kind, unit in (('moves', 'units'), ('turns', 'degrees')):
             gap, bone, time = biggest[kind]
             if gap > SHIPPED_TOLERANCE:
                 notes.append('biggest %s: %.3g %s ("%s", frame %s)' % (kind[:-1], gap, unit, bone, time))
         if len(differ) > 1:
-            notes.append('a retime shifts poses in time, so large moves and turns are normal; judge by the length and the frames')
+            notes.append('a retime shifts poses in time, so large moves and turns are normal; judge by the length '
+                         'and the frames')
     return '; '.join(notes) if notes else None
 
 
@@ -510,7 +518,8 @@ def guard_shipped(folder, before, allow):
     raise RuntimeError('Shipped slots of %s changed: %s. Shipped slots stay the original clip; the SMDs were put '
                        'back. Undo the edit in Blender (File > Revert, or delete the keys). If the change is '
                        'meant, run this again with %s; both teams then get the edited clip' % (
-                           folder.name, '; '.join('%s: %s' % (path.stem, change) for path, (_, change) in changed.items()),
+                           folder.name, '; '.join('%s: %s' % (path.stem, change)
+                                                 for path, (_, change) in changed.items()),
                            RERUN.format(gun=folder.name.partition('_')[2], project=folder.name)))
 
 
@@ -612,5 +621,6 @@ if __name__ == '__main__':
         print_summary()
     except Exception as problem:
         discard_new()
-        print('EXPORT FAILED:', problem if isinstance(problem, RuntimeError) else '%s: %s' % (type(problem).__name__, problem))
+        print('EXPORT FAILED:', problem if isinstance(problem, RuntimeError)
+              else '%s: %s' % (type(problem).__name__, problem))
         sys.exit(1)

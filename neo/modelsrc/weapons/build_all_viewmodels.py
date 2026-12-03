@@ -1,6 +1,6 @@
 """Export the saved viewmodel animations and compile both teams' models.
 
-Run: PYTHON build_all_viewmodels.py [GUN ...] [--export-only] [--edit-shipped] [--dry-run] [--verbose]
+Run: PYTHON build_all_viewmodels.py [GUN ...] [--export-only | --compile-only] [--edit-shipped] [--dry-run] [--verbose]
 PYTHON is the Python that has bpy (README, Setup). The first line of every run says which Python it is and whether it
 has bpy: "Python: PATH, bpy 5.2.3".
 An export ends with "Files to commit:" (the files it changed or created) or "Nothing changed", and a failure prints one
@@ -104,7 +104,8 @@ def compiler_problem():
 def game_problem():
     variable = os.environ.get('NEO_VIEWMODEL_GAME')
     if variable:
-        return f'NEO_VIEWMODEL_GAME is set to {variable}, which has no gameinfo.txt: fix the path (README, Setup step 6)'
+        return f'NEO_VIEWMODEL_GAME is set to {variable}, which has no gameinfo.txt: fix the path ' \
+               '(README, Setup step 6)'
     return f'NEO_VIEWMODEL_GAME is not set and {game_dir()} has no gameinfo.txt: set it to the game/neo folder of ' \
            'your neo checkout (README, Setup step 6)'
 
@@ -130,17 +131,18 @@ def main():
     stages = parser.add_mutually_exclusive_group()
     stages.add_argument('--export-only', action='store_true', help='Export animations without compiling')
     stages.add_argument('--compile-only', action='store_true', help='Compile the existing exports')
-    parser.add_argument('--edit-shipped', action='store_true', help='Keep an edit of a shipped slot (reload, draw, ...) '
-                        'instead of failing; both teams then get the edited clip (README, Exporting animations)')
+    parser.add_argument('--edit-shipped', action='store_true',
+                        help='Keep an edit of a shipped slot (reload, draw, ...) instead of failing; both teams '
+                        'then get the edited clip (README, Exporting animations)')
     parser.add_argument('--verbose', action='store_true', help='Also print the checks that passed and the Blender and '
                         'Source Tools lines')
     parser.add_argument('--dry-run', action='store_true', help='List the selected work without loading Blender')
     args = parser.parse_intermixed_args(argv)
+    if args.compile_only and args.edit_shipped:
+        parser.error('--edit-shipped has no effect with --compile-only')
     guns = list(dict.fromkeys(args.guns)) or sorted(available)
     if unknown := sorted(set(guns) - available):
         parser.error('Unknown guns: ' + ', '.join(unknown) + '. Valid guns: ' + ', '.join(sorted(available)))
-    if not guns:
-        parser.error('No viewmodel projects found')
     action = 'export' if args.export_only else 'compile' if args.compile_only else 'export and compile'
     if not worker:
         print(python_line())
@@ -163,7 +165,8 @@ def main():
         elif compile_problem:
             print('nothing was run; next: set the variables above, or add --export-only to skip the compile')
         else:
-            print(f'nothing was run; next: PYTHON build_all_viewmodels.py{flags}{"".join(" " + gun for gun in args.guns)}')
+            print(f'nothing was run; next: PYTHON build_all_viewmodels.py{flags}'
+                  f'{"".join(" " + gun for gun in args.guns)}')
         return
 
     blender, stage, export = None, 'EXPORT', None
@@ -172,7 +175,8 @@ def main():
             try:
                 export, scenes = open_export()
                 export.VERBOSE = args.verbose
-                export.RERUN = 'PYTHON build_all_viewmodels.py --export-only --edit-shipped {gun}'
+                export.RERUN = 'PYTHON build_all_viewmodels.py%s --edit-shipped {gun}' % (
+                    ' --export-only' if args.export_only else '')
             except Exception as problem:
                 if worker:
                     raise
@@ -207,7 +211,8 @@ def main():
             if args.compile_only:
                 print(f'Compiling {gun}', flush=True)
             try:
-                subprocess.run([*command, *(['--verbose'] if args.verbose else []), *(f'{team}_{gun}' for team in TEAMS)],
+                subprocess.run([*command, *(['--verbose'] if args.verbose else []),
+                                *(f'{team}_{gun}' for team in TEAMS)],
                                check=True)
             except OSError as problem:
                 raise RuntimeError(f'{gun} compile failed: {problem}') from problem
