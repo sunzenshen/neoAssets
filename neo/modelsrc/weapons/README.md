@@ -32,7 +32,7 @@ A glossary: look a word up when you meet it. A run prints `Python: PATH, bpy VER
 | SMD | the text file of one animation (or mesh), written from a slot by the export and read by the compile. |
 | Source Tools | Blender Source Tools (BST in script comments), the Blender add-on that writes SMD files (Setup, steps 2-4). |
 | terminal | the window you start Blender or `PYTHON` from. Blender prints the lines of the scripts there. |
-| rig | the bones of a project, one armature `jinrai_GUN_rig`. `Dummy01` and `Dummy02` are the root bones of the two arms. |
+| rig | the bones of a project, one armature `jinrai_GUN_rig`. `Dummy01` is the root bone of both arms. |
 | action | the one Blender action of a project (`jinrai_GUN_animations`). Its slots are the animations (see slot). |
 | baked | a slot with a key on every frame, as the shipped slots are (see Working in Blender). |
 | `bpy` | Blender as a Python module. With it, `PYTHON` exports without starting Blender. |
@@ -100,8 +100,8 @@ For example, to pose a slot of the Tachi:
 5. Save and run `PYTHON build_all_viewmodels.py`. Read any `PACE WARN` (Exporting animations). For a single-gun
    export in Blender, **Export gun** saves and exports the gun's project (see What the Viewmodel
    panel prints).
-6. Commit the files under `Files to commit:` at the end of the export. It lists every changed file under `neo/modelsrc/weapons`
-   and `neo/scripts`, new ones too:
+6. Commit the files under `Files to commit:` at the end of the export. It lists every changed file under `neo/modelsrc/weapons`,
+   new ones too:
    - `viewmodels.blend` and the changed SMDs.
    - `rom_widen.json` and `rom_spec.json`, if you widened a limit.
    - If you compiled, the `neo/models/weapons/v_*` files of the guns whose compile line says `CHANGED` or `new`, not those
@@ -201,7 +201,7 @@ teams' arm meshes are skinned to that rig, so a key moves both. Each team's mesh
    the new-slot button next to that dropdown and give it the sequence name. Do not rename existing slots: the `.qc`
    and the weapon script use the names. The action browser lists every project's action; keep each rig on its own.
 3. Pose the bones of the two arms: `bone forearm01` / `bone hand01` (and the finger bones under `bone hand01`)
-   for one arm, `bone forearm` / `bone hand` for the other, under the roots `Dummy01` and `Dummy02`.
+   for one arm, `bone forearm` / `bone hand` for the other, both under the root `Dummy01`.
    Key them at the frames you edit. The slots are baked: they have a key on every frame. After you scale or move keys,
    snap them to whole frames (Dope Sheet > Key > Snap > Selection to Nearest Frame). Keys on half frames change the
    slot's length.
@@ -346,12 +346,13 @@ A no-op export of all guns prints about 6 lines, in this order:
 - `ROM CHECK (range of motion) N projects, no clamped pose`: once. The range-of-motion check passed.
 - `EXPORTED PROJECT N animation SMD files, UNCHANGED`: one line per gun. After an edit it says
   `M CHANGED (reload.smd, ...)` and names the SMDs that changed. `UNCHANGED` means the SMDs equal the files on disk,
-  not the repository: a run after an edit says `UNCHANGED in this run; uncommitted changes from an earlier run: FILES`.
+  not the repository: a run after an edit says `UNCHANGED in this run; the files below are uncommitted changes from
+  an earlier run`.
 - `PACE ok GUN slot SLOT` for each slot this run wrote differently, or `PACE WARN` with the fix. A slot this run did not
   change prints no line; `--verbose` shows the check ran for it.
-- `Files to commit:` lists every file under `neo/modelsrc/weapons` and `neo/scripts` that git shows as changed or new
+- `Files to commit:` lists every file under `neo/modelsrc/weapons` that git shows as changed or new
   (this run's and earlier ones), or `Nothing changed` says there is none.
-- `Finished export for N guns` (`1 gun`) is the success signal.
+- `Finished export and compile for N guns` (`1 gun`; `Finished export` with `--export-only`) is the success signal.
 
 `--verbose` also prints what is in order, so you can see that a check ran:
 
@@ -360,8 +361,9 @@ A no-op export of all guns prints about 6 lines, in this order:
 - `PACE PROJECT N slots, 0 warnings`.
 
 A failure prints one line that starts with `EXPORT FAILED:` and names the project and the fix (`COMPILE FAILED:` for the
-compile step), and the command ends with a non-zero exit code. Before it, a `CLEANUP not kept` line lists the new files that the
-failed run had written and removed, so no half-done SMD stays (an `EXPORTED` line above it was not kept either). Files the run rewrote stay: `git status` lists them. A `PACE WARN` does not fail the export.
+compile step), and the command ends with a non-zero exit code. Before an `EXPORT FAILED:` line, a `CLEANUP not kept`
+line lists the new files that the failed export had written and removed, so no half-done SMD stays. A compile failure
+keeps the exported files. Files a run rewrote stay: `git status` lists them. A `PACE WARN` does not fail the export.
 
 
 ### What the Viewmodel panel prints
@@ -373,7 +375,7 @@ report of a click.
 | button | lines |
 | :-- | :-- |
 | Frame range to slot | `RANGE reload f0-63; markers: none`, or `markers: reload:STEP f20, ...` for markers named `reload:STEP` |
-| Check slot | `CHECK jinrai_tachi SLOT: no clamped pose`, or one `CLAMP ...` line per clamped bone and `N clamped bones selected: ...` |
+| Check slot | `CHECK jinrai_tachi SLOT no clamped pose`, or one `CLAMP ...` line per clamped bone and `N clamped bones selected: ...` |
 | Free selected bones | `FREED BONES: key the pose, then Widen to this slot` |
 | Widen to this slot | `WIDENED BONES for GUN/SLOT; rom_widen.json and rom_spec.json rewritten; N clamps left. Save the file.` |
 | Mute limits, Unmute | `MUTED jinrai_tachi` or `UNMUTED jinrai_tachi` |

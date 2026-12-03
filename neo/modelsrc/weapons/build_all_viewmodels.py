@@ -214,7 +214,7 @@ def main():
             except subprocess.CalledProcessError as problem:
                 raise RuntimeError(f'{gun} compile failed (exit code {problem.returncode})') from problem
     except Exception as problem:
-        if export:
+        if export and stage == 'EXPORT':
             export.discard_new()
         sys.exit(f'{stage} FAILED: {problem}')
     if not worker:

@@ -87,7 +87,8 @@ def main():
             run = subprocess.run([str(compiler), '-nop4', '-game', str(staging), str(qc)], check=False, text=True,
                                  **({} if args.verbose else {'stdout': subprocess.PIPE, 'stderr': subprocess.STDOUT}))
             if run.returncode:
-                print('\n'.join((run.stdout or '').splitlines()[-QUIET_TAIL:]))
+                if run.stdout:
+                    print('\n'.join(run.stdout.splitlines()[-QUIET_TAIL:]))
                 sys.exit('studiomdl failed on %s (exit code %d): fix the lines above' % (qc.name, run.returncode))
             for extension in ('.mdl', '.vvd', '.dx90.vtx'):
                 path = staging / 'models/weapons' / (name + extension)

@@ -23,7 +23,7 @@ moves bones more than 10 % faster than any of them (--verbose lists each bone): 
 by their local turn, parts on the gun by their motion on the gun. Bones that move no vertex of reference.smd (Dummy01,
 Muzzle, ...) are skipped. A warning does not fail the export.
 viewmodels.blend is never saved.
-Each EXPORTED line says CHANGED or UNCHANGED against the files as they were before the run. The run ends with "Files to commit:" (every file git shows as changed or new under neo/modelsrc/weapons and neo/scripts,
+Each EXPORTED line says CHANGED or UNCHANGED against the files as they were before the run. The run ends with "Files to commit:" (every file git shows as changed or new under neo/modelsrc/weapons,
 this run's and earlier ones) or "Nothing changed". A failure prints one line that starts with EXPORT FAILED; a CLEANUP line before it lists the new
 files the failed run had written and removed (files it rewrote stay). The output keeps one line per gun, the
 warnings and every change. Add --verbose after the projects to print the rest: the Blender and Source Tools lines, the
@@ -64,16 +64,21 @@ def detail(text):
         print(text)
 
 
+def flush_c():
+    """Flush the C streams Blender prints through, so hidden text lands in the log and not after it."""
+    crt = ctypes.CDLL('ucrtbase') if os.name == 'nt' else ctypes.CDLL(None)
+    crt.fflush(None)
+
+
 @contextmanager
 def quiet():
     """Hide what Blender and Source Tools print, unless --verbose. If the block fails, show the last lines of it."""
     if VERBOSE:
         yield
         return
-    libc = ctypes.CDLL(None)
     sys.stdout.flush()
     sys.stderr.flush()
-    libc.fflush(None)
+    flush_c()
     saved = os.dup(1), os.dup(2)
     log = tempfile.TemporaryFile()
     os.dup2(log.fileno(), 1)
@@ -82,7 +87,7 @@ def quiet():
         yield
     except BaseException:
         sys.stdout.flush()
-        libc.fflush(None)
+        flush_c()
         log.seek(0)
         output = log.read().decode(errors='replace').splitlines()[-QUIET_TAIL:]
         os.dup2(saved[0], 1)
@@ -91,7 +96,7 @@ def quiet():
         raise
     finally:
         sys.stdout.flush()
-        libc.fflush(None)
+        flush_c()
         os.dup2(saved[0], 1)
         os.dup2(saved[1], 2)
         os.close(saved[0])
@@ -120,7 +125,7 @@ def discard_new():
             len(gone), ', '.join(path.name for path in gone)))
 
 
-GIT_PATHS = ('neo/modelsrc/weapons', 'neo/scripts')  # where an export, or a tool run before it, writes files
+GIT_PATHS = ('neo/modelsrc/weapons',)  # where an export writes files
 
 
 def git_changes(root):
@@ -149,32 +154,36 @@ def print_summary():
         print('Nothing changed')
         return
     if changed and not ran:
-        print('UNCHANGED in this run; uncommitted changes from an earlier run: %s' % ', '.join(
-            path.relative_to(root).as_posix() for path in sorted(changed)))
+        print('UNCHANGED in this run; the files below are uncommitted changes from an earlier run')
     elif len(changed) > len(ran):
         print('The list below is every changed file in the repo, not only this run\'s; the undo lines cover this run\'s files only.')
     print('Files to commit:')
     for path in sorted(changed):
         print('  %s%s' % (path.relative_to(root).as_posix(), ' (new)' if changed[path] else ''))
     print('Also commit the compiled models if you compiled.')
-    undo = undo_lines(root, [path for path in sorted(ran) if BEFORE[path] is not None],
-                      [path for path in sorted(ran) if BEFORE[path] is None])
+    undo = undo_lines(root, [path for path in sorted(ran) if not changed[path]],
+                      [path for path in sorted(ran) if changed[path]])
     if undo:
         print(*undo, sep='\n')
 
 
 def undo_lines(root, rewritten, created):
-    """The commands that undo a run: git puts back the files it rewrote; checkout does not remove the files it created
-    (untracked), so `git clean` deletes those by name. Paths are relative to the repository root. Return the lines."""
+    """The commands that go back to the last commit: git puts back the files it rewrote; checkout does not remove
+    the files it created (untracked), so `git clean` deletes those by name. Paths are relative to the repository
+    root. Return the lines."""
+    def quote(text):
+        return '"%s"' % text if os.name == 'nt' else shlex.quote(text)
+
     def names(paths):
-        return ' '.join(shlex.quote(path.relative_to(root).as_posix()) for path in paths)
+        return ' '.join(quote(path.relative_to(root).as_posix()) for path in paths)
 
     lines = []
     if rewritten:
-        lines.append('To undo this run: git -C %s checkout -- %s' % (shlex.quote(str(root)), names(rewritten)))
+        lines.append('To go back to the last commit: git -C %s checkout -- %s' % (
+            quote(root.as_posix()), names(rewritten)))
     if created:
         lines.append('%s the new files (checkout leaves them): git -C %s clean -f -- %s' % (
-            'Then delete' if rewritten else 'To undo this run, delete', shlex.quote(str(root)), names(created)))
+            'Then delete' if rewritten else 'To go back, delete', quote(root.as_posix()), names(created)))
     return lines
 
 
