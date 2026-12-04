@@ -244,7 +244,7 @@ teams' arm meshes are skinned to that rig, so a key moves both. Each team's mesh
 
 - **Team toggle:** click **Team** in the Viewmodel panel, or click the eye of the two collections in the Outliner.
   It changes only what the viewport shows; the export does not depend on it.
-- **Author every slot and marker once**, in that scene: new slots (`drawunloaded`, `drawtocycle`, ...) and edits of shipped slots. For
+- **Author every slot and marker once**, in that scene: new slots (`drawunloaded`, `drawtocycle`, `skipcycle`, ...) and edits of shipped slots. For
   guns with glued clips, the Jinrai project holds `composites.txt` and `glued.qci`, and the export writes the phases file.
 - **The NSF model has no scene.** It compiles from its shipped SMDs in `nsf_GUN/anims/` (the original NSF clips,
   never rewritten) and, when the gun has glued clips, from `jinrai_GUN/anims/` through `../jinrai_GUN/glued.qci`. So both
@@ -253,7 +253,8 @@ teams' arm meshes are skinned to that rig, so a key moves both. Each team's mesh
   change, unless it runs with `--edit-shipped`; then the changed clip goes to both teams (see Exporting animations).
 - `reference.smd` was not changed by the merge: each team's compiled model keeps its own rest pose.
 
-The Tachi has no glued clips.
+The Tachi and the MilSO have no glued clips; their phases files only track the chamber (see Chamber tracking for
+pistols). The Kyla has one glued clip (see Reload resume for the Kyla).
 
 ### Gun families
 
@@ -503,6 +504,13 @@ A `READY` problem fails it: a sound of the clip plays past the clip's last frame
 sound marker earlier.
 
 
+## Chamber tracking for pistols (MilSO, Tachi)
+
+The MilSO and the Tachi keep their shipped `reload` and `reloadempty` and get no glued clips. Each scene carries two
+markers, `reloadempty:3_cycle` and `reload:3_cycle`, at the ammo time (see Terms; today the game counts the round
+a short fixed time before the clip ends: MilSO f50, Tachi f52), and the export writes `weapon_milso_reload_phases.txt` and
+`weapon_tachi_reload_phases.txt` from them: the time the chamber holds a round. They have no resume clip (see Reload resume animations). A switch after the ammo time then keeps the chambered round instead of replaying `reloadempty`.
+
 ## Reload resume for the Kyla
 
 The Kyla is a double-action revolver: its reload throws the cylinder out and puts a new one in. It has no chamber and
@@ -525,13 +533,15 @@ A switch after `2_load` keeps the six rounds and plays the plain draw; a switch 
 
 When the player switches weapons after the old magazine or cylinder is out (`1_unload`) or the fresh one is in (`2_load`),
 and before the reload ends, the reload continues when the gun is drawn again (neo, while `sv_neo_reload_experimental` is 1).
-Each gun with glued clips has resume animations for its reload steps. The ZR68C is one example; it has two glued clips
-besides `reload`:
+A reload with a round chambered keeps that round and leaves out the bolt pull. Each gun with glued clips has resume
+animations for its reload steps. The ZR68C is one example; it has four glued clips besides `reload`:
 
 | sequence | plays when | made of |
 | :-- | :-- | :-- |
 | `drawunloaded_reload` | drawn after `1_unload`, chamber empty | `drawunloaded`, then `reload` from f31 |
 | `drawtocycle_reload` | drawn after `2_load`, chamber empty | `drawtocycle`, then `reload` from f61 (the bolt pull) |
+| `reload_skipcycle` | a reload with a round chambered | `reload` f0-56, then `skipcycle` (no bolt pull) |
+| `drawunloaded_reload_skipcycle` | drawn after `1_unload` of `reload_skipcycle` | `drawunloaded`, `reload` f31-56, `skipcycle` |
 
 The `"resume"` key on a row of the phases file names the clip to draw after that step.
 
@@ -539,6 +549,38 @@ Each family variant compiles its base gun's glued clips (Gun families). The ZR68
 ZR68-L has its own clips, made with the ZR68C's transitions moved onto its own poses at each end, with the same
 frame counts. Their step markers sit at `1_unload` f20 and `2_load` f42. The ZR68-S uses the ZR68C sound pieces
 (`weapon_zr68.reload_*`); the ZR68-L has its own (`weapon_zr68l.reload_*`). Other families use their own sounds.
+
+The AA13 has the same four clips. It joins `reload` after f58 (the drum fully out) and f112, and leaves it at f104,
+the drum seat. Slots: `drawunloaded` f0-44, `drawtocycle` f0-37, `skipcycle` f0-18. Its unload step has two sound
+pieces (`reload_unload`, `reload_unload_part2`: the release tick and the drum pull).
+
+The PZ252 (drum-fed) has the same four clips. It joins `reload` after f70 and f143, and leaves it at f143, after
+the drum latch and its jerk (the load step is credited at f121, the drum seat; its third sound, the latch, plays in
+the full and after-unload clips only). Slots: `drawunloaded` f0-40, `drawtocycle` f0-30, `skipcycle` f0-11. Its
+unload step has two sound pieces and its load step three.
+
+The MPN45 has the same four clips, and the MPN45-S compiles them (Gun families). It joins `reload` after f27 and
+f72, and leaves it at f51 (the magazine seat; it has no tap). Slots: `drawunloaded` f0-51, `drawtocycle` f0-45,
+`skipcycle` f0-13. Its `3_cycle.sound` marker sits on the f72 join, which `drawtocycle_reload` replaces with the last
+frame of `drawtocycle`, so that slot carries its own `drawtocycle:3_cycle.sound` marker at f45.
+
+The SRM has the same four clips, and the SRM-S compiles them (Gun families). It joins `reload` after f33 and f75,
+and leaves it at f58, the magazine seat (no tap). Slots: `drawunloaded` f0-34, `drawtocycle` f0-32, `skipcycle`
+f0-11.
+
+The Jitte has the same four clips, and the Jitte-S compiles them (Gun families). It joins `reload` after f40 (its
+magazine moves into the hand there, off screen) and f72, and leaves it at f66, the magazine seat (no tap). Slots:
+`drawunloaded` f0-50, `drawtocycle` f0-41, `skipcycle` f0-19. As on the MPN45, `drawtocycle` carries its own
+`drawtocycle:3_cycle.sound` marker (f41) for the cycle sound on the join.
+
+The M41 has the same four clips, and the M41-S and M41-L compile them (Gun families). It joins `reload` after f31
+and f93 (the handle pull starts at f94), and the `skipcycle` clips leave `reload` at f77, after the magazine tap.
+Slots: `drawunloaded` f0-33 (draw, then a 9-frame tilt), `drawtocycle` f0-39 (draw, then a 15-frame reach),
+`skipcycle` f0-20 (support hand back through the start of `reload`).
+
+The MX has the same four clips, and the MX-S compiles them (Gun families). It joins `reload` after f30 and f61, and
+leaves it at f56, after the magazine tap. Slots: `drawunloaded` f0-37, `drawtocycle` f0-32, `skipcycle` f0-14. Its
+load step has one sound piece, the tap.
 
 The animator makes the motion look right and places markers; the export does the frame and time arithmetic.
 
@@ -550,11 +592,13 @@ The animator makes the motion look right and places markers; the export does the
 | `reload:1_unload` | step marker on `reload`: the frame the step is done and its ammo counts, and the default join of a resume composite (`reload@1_unload`) |
 | `reload:1_unload.join` | optional: moves that join (the ZR68C joins at f30, after the ammo point at f21) |
 | `reload:2_load.join` | the join after `2_load` (f60): the bolt reach is done, the handle has not moved |
+| `reload:2_load.exit` | where a reload with a round chambered leaves `reload` (f56, after the tap) |
 | `slot:step.sound`, `.sound2` | sound markers: when each of the step's sounds first hits |
 | `drawunloaded` | authored slot: a one-handed draw with the magazine or cylinder out, up to the join pose (Source style, as `drawempty`) |
 | `drawtocycle` | authored slot: the shipped `draw` (f0-24), then a reach to the `reload` pose at f60 (f31) |
+| `skipcycle` | authored slot: from the `reload` pose at f56 back to `idle01` f0 (f9), magazine seated |
 | `drawunloaded_reload` | generated example: `drawunloaded` glued to the rest of `reload`. Pattern: the parts in play order, joined by `_`. |
-| ZR68C `weapon_zr68.reload_load`, `reload_load_tap`, `reload_cycle` | sound entries of a step, named `reload_<step>`; a step's extra sound adds the action it plays (`_tap`: the tap after loading), wav files named the same. A glued clip plays these pieces; `reload` plays its whole original sound. |
+| ZR68C `weapon_zr68.reload_unload`, `reload_load`, `reload_load_tap`, `reload_cycle` | sound entries of a step, named `reload_<step>`; a step's extra sound adds the action it plays (`_tap`: the tap after loading), wav files named the same. A glued clip plays these pieces; `reload` plays its whole original sound. |
 
 A marker whose name does not match `SLOT:STEP[.kind]` is a note for people. The export ignores it.
 
@@ -564,7 +608,8 @@ The export fails when a resume's table lists step N or earlier.
 ### Markers and times
 
 - The `drawunloaded` and `drawtocycle` slots hold only the new motion. Each ends on the `reload` pose at its join
-  marker. A small difference is eased out at export.
+  marker; `skipcycle` starts on the `reload` pose at `2_load.exit`. A small difference is eased out at export.
+- A `composites.txt` range may end at a marker: `reload:0-2_load.exit` is `reload` f0-56.
 - The export shifts the timing markers into every composite and rewrites every time in
   `neo/scripts/weapon_<gun>_reload_phases.txt`, the `ReloadPhases` block that neo's weapon script includes with `#base`.
   A row without a marker fails the export, and so does an ammo time at or after the sequence's last frame.
@@ -587,7 +632,8 @@ The export fails when a resume's table lists step N or earlier.
 - A row's `"resume"` key names the sequence the draw plays when a switch interrupts that sequence after the step.
   The export keeps the key and fails unless it names a composite that joins that sequence after the row's step
   (a part such as `reload@1_unload` in `composites.txt`). In a glued clip, the composite may instead join the
-  part the step came from.
+  part the step came from: `reload_skipcycle`'s `1_unload` comes from `reload`, so its resume
+  `drawunloaded_reload_skipcycle` joins `reload@1_unload`.
 - A sequence ends where the gun can fire: the export fails if one of its sounds plays past its last frame. A clip
   that keeps moving after both hands are at rest is trimmed in its source slot; there is no marker for it.
 
@@ -602,8 +648,9 @@ Check these gates before you start:
    (`neo/sound/weapons/GUN/GUN_reload_*.wav`), and the sound script entries are a developer's job (Sound pieces). The
    Tachi and the MilSO have none. The step needs a sound piece for a later step too: a clip after the last step plays
    silent.
-2. **Ask before you build one for a pistol.** The Kyla is the only pistol with a resume clip (see Reload resume for the
-   Kyla). On the Tachi and the MilSO it is untested; the Kyla has no step after `2_load`.
+2. **Ask before you build one for a pistol.** The Kyla (a revolver) has a resume clip (see Reload resume for the Kyla).
+   The Tachi and the MilSO (magazine pistols) have none: their phases files hold chamber rows only and no `"resume"`
+   key, and a resume on them is untested. The Kyla has no step after `2_load`.
 3. **A gun in a family needs none of it.** Its base gun authors the clips (Gun families).
 4. **The step is a row of `reload` in the phases file** with no `"resume"` yet.
 
