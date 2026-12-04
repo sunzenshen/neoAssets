@@ -1,6 +1,8 @@
 # Weapon model sources
 
-The Tachi viewmodels are the first weapons maintained under these conventions, followed by the MilSO.
+The Tachi and ZR68C viewmodels are the first weapons maintained under these conventions, followed by the ZR68-S,
+ZR68-L, Kyla, MilSO, AA13, SRS, PZ252, the MPN45 family (MPN45, MPN45-S), the SRM family (SRM, SRM-S), the
+Jitte family (Jitte, Jitte-S), the M41 family (M41, M41-S, M41-L) and the MX family (MX, MX-S).
 Expect the folder layout, scripts and steps here to change as more weapons are added.
 
 ## First 10 minutes
@@ -41,8 +43,22 @@ on PATH)` works too: the export then runs in Blender. `no bpy` alone means this 
 | export, compile | the export writes SMDs from the `.blend`; the compile turns SMDs into the game's `.mdl` model files. |
 | `.qc`, `.qci` | the compile script of a model (one per team), and a file of lines that scripts include. |
 | shipped | a slot or clip that came from the original game. The export keeps its SMD unchanged (see Exporting animations). |
-| authored | a slot made here, such as `idletolowempty`. Edit it freely. |
-| marker | a named flag on the Blender timeline. Markers are notes on the scene timeline: the scene holds one list for all slots (for example `Slide release starts`). A marker named `SLOT:step` belongs to SLOT, and **Frame range to slot** lists those only. The export ignores markers. |
+| authored | a slot made here, such as `drawunloaded`. Edit it freely. |
+| marker | a named flag on the Blender timeline. Its frame sets a time in the phases file. |
+| step | one stage of a reload: `1_unload` (old magazine out), `2_load`, `3_cycle` (see Naming). |
+| composite | a sequence the export builds by gluing parts of slots together (`composites.txt`). |
+| glued clip | a composite that plays when a switch interrupts a reload. Its `$sequence` line is in `glued.qci`. |
+| resume clip | a glued clip that continues a reload after the player switched away and back (see Reload resume animations). |
+| join | the frame where the glued parts meet: the draw clip ends and the rest of `reload` goes on. |
+| seam | the join as the export checks it: the poses on both sides are eased together over 3 frames, and the `SEAM` line gives the gap against a limit (see Exporting animations). |
+| marker suffix | the part after the dot in a marker name such as `reload:2_load.sound`: `.join`, `.sound`, `.sound2` (see Naming). A marker without a suffix is the step's ammo time. |
+| marker kind | what a marker times, set by its suffix: ammo, sound, sound2 or join (the table under Markers and times). |
+| `.exit` | not a marker kind of its own: `composites.txt` can name any suffixed marker as a frame, such as `reload:0-2_load.exit`. No shipped gun uses it. |
+| `FAMILY NOTE`, `FAMILY WARN` | export lines about a family variant: a note says a variant's own marker did not follow a base marker you moved; a warn says a variant scene has a new slot that is not exported (see Gun families). |
+| phases file | `neo/scripts/weapon_GUN_reload_phases.txt`: per sequence and reload step, when the ammo counter changes and its sounds play. The export writes its times. |
+| ammo time | the moment of a reload step when the ammo counter takes the new rounds. A step marker sets it. Without a marker the game counts the rounds a fixed short time before the clip ends. |
+| sound piece | a short wav cut from a gun's whole reload sound, for one step (see Sound pieces). |
+| family base, family variant | a base gun and the guns that compile its glued clips, such as the ZR68C and the ZR68-S (see Gun families). |
 | `PACE WARN` | an export line that says a new slot moves a bone faster than the shipped clips do (see Exporting animations). |
 | ROM | range of motion: the limits on each bone (see Range-of-motion limits). `rom_widen.json` lists the widened limits. |
 | Viewmodel panel | the sidebar tab that `viewmodel_tools.py` adds to Blender (see Change an animation). |
@@ -89,7 +105,7 @@ On Windows, the commands in this file work in PowerShell and in Command Prompt a
 
 After Setup, save `viewmodels.blend` and run `PYTHON build_all_viewmodels.py` from this folder to export and compile every
 gun. Add `--export-only` to skip the compile, or a gun name (`tachi`) to build one gun; `--export-only tachi` takes
-about 4 s.
+about 4 s. All guns take about 30 s to export and about 80 s with the compile.
 
 For example, to pose a slot of the Tachi:
 
@@ -98,15 +114,18 @@ For example, to pose a slot of the Tachi:
 2. Pick the scene `jinrai_tachi` (top right) and the slot in Dope Sheet > Action Editor > Slot. The panel shows the
    slot's kind: **authored** (a new slot: edit freely) or **shipped** (an original slot: keep it; see Exporting animations).
    Click **Frame range to slot**. **Team** shows the other team's arms; the same keys move both.
+   In a family base scene (`jinrai_zr68c`), **Variant** shows a variant's gun (silencer, scope) on the same keys.
 3. Pose and key the bones. Click **Check slot**: it selects any bone a range-of-motion limit stops.
 4. If such a pose is meant: click **Free selected bones**, key the pose, then click **Widen to this slot** and type
    the reason. This adds a line to `rom_widen.json` and refreshes the limits of every rig (about 8 s).
 5. Save and run `PYTHON build_all_viewmodels.py`. Read any `PACE WARN` (Exporting animations). For a single-gun
-   export in Blender, **Export gun** saves and exports the gun's project (see What the Viewmodel
-   panel prints).
-6. Commit the files under `Files to commit:` at the end of the export. It lists every changed file under `neo/modelsrc/weapons`,
-   new ones too:
-   - `viewmodels.blend` and the changed SMDs.
+   export in Blender, **Export gun** saves and exports the gun's project and its family variants, if any (see What the
+   Viewmodel panel prints).
+6. Commit the files under `Files to commit:` at the end of the export. It lists every changed file under
+   `neo/modelsrc/weapons` and `neo/scripts`, new ones too:
+   - `viewmodels.blend`, the changed SMDs and the changed phases files. A family variant uses its base gun's phases
+     file, so a base-gun edit changes that one file. The ZR68-S is the one variant with a file of its own; the export
+     fills it from the ZR68-S's own markers, and from the ZR68C's where it has none (see Gun families).
    - `rom_widen.json` and `rom_spec.json`, if you widened a limit.
    - If you compiled, the `neo/models/weapons/v_*` files of the guns whose compile line says `CHANGED` or `new`, not those
      that say `same animations as repo` (see Compiling models). The repo tracks the compiled models with the sources.
@@ -135,8 +154,8 @@ To make a step of a clip start earlier or later, or last longer. Shipped slots (
 5. Look at the gap. Moving keys later leaves empty frames: Blender fills them by blending the key before and the key
    after, so the pose eases across the gap. Key a pose in the gap if it should hold or move differently. Moving keys
    earlier must not land on keys that are still there: delete those keys first.
-6. Move the markers of the step with the same `G` in the timeline, so each label stays on its step. The export
-   ignores markers, so a late marker changes nothing in the SMD.
+6. Move the markers of the step with the same `G` in the timeline, so each label stays on its step. Markers drive
+   reload timing: see Retime a reload step, below.
 7. Save and run `PYTHON build_all_viewmodels.py --export-only --edit-shipped GUN` (for example `tachi`; leave out
    `--edit-shipped` for an authored slot). The length of the clip is from its first key to its last key; the `.qc`
    plays the whole SMD, so it needs no edit when the clip gets longer or shorter. A reload time that the game keeps
@@ -145,32 +164,72 @@ To make a step of a clip start earlier or later, or last longer. Shipped slots (
    and new clips are compared on the same frame numbers, so after a retime every later frame differs and the move and
    turn are large. Judge a retime by `length N -> M frames` and the frames.
 
+### Retime a reload step
+
+To retime a reload step (the moment the ammo counter changes, or a sound starts), move its marker:
+
+1. Pick the project scene. All markers of a project are on its one timeline.
+2. Click the marker in the timeline, then Marker > Move (G) and type the number of frames.
+3. Frames / 30 = seconds: 3 frames move the time by 0.1 s. The marker's name says which time it moves:
+
+   | marker | time it moves |
+   | :-- | :-- |
+   | `STEP` (such as `2_load`) | `ammo`: the ammo counter takes the step's rounds |
+   | `STEP.sound` | `sound`: the step's first sound starts |
+   | `STEP.sound2` | `sound2`: the step's second sound starts |
+
+4. Save and export. The export prints `PHASES ... CHANGED` and one `old -> new` line for each time that moved.
+   The sound times of the step do not move with its marker (next paragraph).
+5. Check: the `old -> new` change is the frames moved / 30 (3 frames: +0.100 s), then play the reload in game with
+   `sv_neo_reload_experimental 1`.
+
+Sound markers (`.sound`, `.sound2`) do not move with the step marker: move each one too. A variant with its own
+phases file (the ZR68-S) does not move either: after you move a base-gun marker that the variant also has, the export
+prints `FAMILY NOTE` and the variant's marker frames that differ from the base's. Move them too if the motion should
+match. A base marker the variant lacks, or a marker you did not move, prints no note.
+
 ## Never edit
 
 The export or a tool writes these files. A hand edit is lost at the next export, or the export refuses it:
 
-- `anims/*.smd` of a project. Edit the slot in Blender and export again.
+- `anims/*.smd` of a project, composites included (such as `drawunloaded_reload.smd`). Edit the slot in Blender and
+  export again.
+- The times in `neo/scripts/weapon_GUN_reload_phases.txt`. Move a marker instead. You edit the rows, `resume` and
+  `sound_name` by hand.
 - The shipped slots (`reload`, `draw`, ...): the export refuses a change unless you run it with `--edit-shipped` (Retime a step).
 - `rom_spec.json`: widen a limit through `rom_widen.json`.
 - `*.blend1`: Blender's backup. Do not commit it.
 
 ## Layout
 
+
 - `viewmodels.blend`: the Blender file for every viewmodel. It holds one **scene** per gun, called a project:
-  `jinrai_tachi` and `jinrai_milso`. Each scene has one rig and one action, and both teams' arms (see One scene per
+  `jinrai_tachi`, `jinrai_zr68c`, `jinrai_zr68s`, `jinrai_zr68l`, `jinrai_klya9` (the Kyla), `jinrai_milso`,
+  `jinrai_aa13`, `jinrai_srs`, `jinrai_pz` (the PZ252), `jinrai_mpn` (the MPN45, unsilenced) and `jinrai_mpn_s` (the
+  MPN45-S, the game's default MPN45), `jinrai_srm`, `jinrai_srm_s`, `jinrai_jitte`, `jinrai_jittes` (the Jitte-S,
+  scoped), `jinrai_mosok41` (the M41), `jinrai_mosok41s` (the M41-S), `jinrai_mosok41l` (the M41-L), `jinrai_mx` and
+  `jinrai_mxs` (the MX-S, silenced). Each scene has one rig and one action, and both teams' arms (see One scene per
   gun).
-- `PROJECT/` (such as `jinrai_tachi/`): the project's `.qc`, `reference.smd` and `anims/*.smd` (written by the
-  export). The scripts take project names.
-- `nsf_GUN/` (such as `nsf_tachi/`): the NSF model's `.qc`, `reference.smd` and its shipped clips in `anims/`. It has
-  no scene and is never exported: it compiles from these SMDs.
+- `PROJECT/` (such as `jinrai_tachi/`): the project's `.qc`, `reference.smd`, `anims/*.smd` (written by the
+  export) and `composites.txt` (if used). The scripts take project names.
+- `nsf_GUN/` (such as `nsf_zr68c/`): the NSF model's `.qc`, `reference.smd` and its shipped clips in `anims/`. It has
+  no scene and is never exported: it compiles from these SMDs and, for guns with glued clips, from the Jinrai glued clips.
+- `jinrai_GUN/glued.qci` (guns with glued clips, now the ZR68C, ZR68-L, Kyla, AA13, SRS, PZ252, MPN45, SRM, Jitte,
+  M41 and MX): the `$sequence` lines of the glued clips, read from `jinrai_GUN/anims/`. Both team `.qc` files include
+  it, so the NSF model compiles the Jinrai glued clips. The variants of a gun family include their base gun's file
+  instead (see Gun families).
 - `GUN/viewmodel.qci` (such as `tachi/viewmodel.qci`): the QC lines both team models of a gun share. Each team's `.qc`
-  sets only `$modelname` and includes this file. The MilSO keeps a whole `.qc` per team, as its team models differ
-  in more than their bones.
+  sets only `$modelname` and includes this file. Some guns also keep `$definebone` per team. The MilSO keeps a whole
+  `.qc` per team, as its team models differ in more than their bones.
 - `arms/textures/` (Jinrai and NSF arms, shared by every weapon) and `GUN/textures/`: preview images the `.blend` loads.
 - `rom_limits.py`, `rom_spec.json` and `rom_widen.json`: the range-of-motion limits on the rigs (see
   Range-of-motion limits).
 - `merge_teams.py` (developers only; an animator never runs it): the one-time merge of the two team scenes of each gun into one (already applied; kept for the
   record and for a gun added later with two scenes).
+- `variant_preview.py` (developers only): the one-time build of the variant guns in the family base scenes (already applied; see Gun
+  families, Variant toggle). It stops at a scene that already has gun collections.
+- `glue.py`: the glued clips and the phases file; the export uses it (see Reload resume
+  animations).
 - `viewmodel_tools.py`: the Viewmodel sidebar panel (see Change an animation). It is not installed: load it with
   `blender viewmodels.blend --python viewmodel_tools.py`, or, with the file open, Text Editor > Open >
   `viewmodel_tools.py` > Run Script. It always uses the scripts beside the open `.blend`.
@@ -185,15 +244,53 @@ teams' arm meshes are skinned to that rig, so a key moves both. Each team's mesh
 
 - **Team toggle:** click **Team** in the Viewmodel panel, or click the eye of the two collections in the Outliner.
   It changes only what the viewport shows; the export does not depend on it.
-- **Author every slot and marker once**, in that scene.
+- **Author every slot and marker once**, in that scene: new slots (`drawunloaded`, ...) and edits of shipped slots. For
+  guns with glued clips, the Jinrai project holds `composites.txt` and `glued.qci`, and the export writes the phases file.
 - **The NSF model has no scene.** It compiles from its shipped SMDs in `nsf_GUN/anims/` (the original NSF clips,
-  never rewritten).
+  never rewritten) and, when the gun has glued clips, from `jinrai_GUN/anims/` through `../jinrai_GUN/glued.qci`. So both
+  teams play one motion for every new clip.
 - The shipped slots (`reload`, `draw`, ...) stay the original clips. The export fails when a shipped slot's SMD would
   change, unless it runs with `--edit-shipped`; then the changed clip goes to both teams (see Exporting animations).
 - `reference.smd` was not changed by the merge: each team's compiled model keeps its own rest pose.
-- The MilSO team rigs differ by 0.006 units in the arms. The NSF mesh keeps this only in its compiled model; in the
-  scene, `merge_teams.py` re-bound the NSF arm vertices for the preview only, so the NSF arms show as the NSF model
-  plays them.
+
+The Tachi has no glued clips.
+
+### Gun families
+
+A variant compiles the glued clips of its base gun, so the base gun authors the new slots for the whole family:
+
+| base gun | variants that compile its glued clips |
+| :-- | :-- |
+| ZR68C (`jinrai_zr68c`) | ZR68-S |
+| MPN45 (`jinrai_mpn`) | MPN45-S |
+| SRM (`jinrai_srm`) | SRM-S |
+| Jitte (`jinrai_jitte`) | Jitte-S |
+| M41 (`jinrai_mosok41`) | M41-S, M41-L |
+| MX (`jinrai_mx`) | MX-S |
+
+- Both team `.qc` files of a variant end with `$include "../jinrai_BASE/glued.qci"`. The variant has no
+  `composites.txt`, no `glued.qci` and no authored or glued SMDs.
+- The variant's scene keeps its shipped slots and the step markers on its `reload`. Its export writes the shipped
+  slots. The variant uses the base's phases file; the export fails if the variant's markers, laid over the base's,
+  would change a time in it (only the ZR68-S has a phases file of its own; the other variants use the base's). It also fails if a variant marker moves a join (the glued
+  clips are built at the base's frames). A new slot left in a variant scene prints `FAMILY WARN` and is not exported:
+  author it on the base gun.
+- Exporting a base gun also exports its variants (checking their markers). Compile the base and its variants.
+- A marker you move on the base gun changes the base's times only. A variant keeps its own markers on its own
+  `reload`. If the variant uses the base's phases file, the export fails until the variant's marker is at the same
+  frame: move it too. The ZR68-S has its own phases file, so nothing forces it; move its marker when the motion
+  should match.
+- A bone the base's SMDs lack (a silencer, a scope) stays at the variant's own rest pose in the glued clips; the
+  shared bones, the `Muzzle` and `Eject` points included, follow the base. The M41-S and M41-L glued clips put the
+  base's `Muzzle` on variant-only parts. Those clips do not fire.
+- Not in a family: the ZR68-L (its own `reload` motion, markers and sounds). It authors its own slots.
+- **Variant toggle:** the base scene shows each variant's gun on the base rig and action, to check a new slot on
+  every gun that plays it. The team collections hold the arms only; the guns are in collections `BASE_gun` and
+  `VARIANT_gun` (such as `mpn_gun`, `mpn_s_gun`), one visible at a time. Pick the gun in the **Variant** dropdown of
+  the Viewmodel panel, or click the eye of its collection in the Outliner. The MPN45 scene lists `mpn_s` as the game
+  default: `weapon_mpn.txt` uses the suppressed model.
+- The variant gun has no bones of its own in that scene.
+
 
 ## Working in Blender
 
@@ -208,11 +305,18 @@ teams' arm meshes are skinned to that rig, so a key moves both. Each team's mesh
    for one arm, `bone forearm` / `bone hand` for the other, both under the root `Dummy01`.
    Key them at the frames you edit. The slots are baked: they have a key on every frame. After you scale or move keys,
    snap them to whole frames (Dope Sheet > Key > Snap > Selection to Nearest Frame). Keys on half frames change the
-   slot's length.
+   slot's length and the glued clips follow.
    A new slot starts empty: key every bone on every frame of it (select all bones and press I on each frame, or
    copy a shipped slot's keys and edit them). An empty slot fails the export with `EXPORT FAILED: ... Slot NAME ...
    has no keys`.
-4. Click **Team** to check the pose on the other team's arms. Save, then export (next section).
+4. Place markers on the timeline (Marker menu > Add Marker, then rename). Marker names are listed in Reload resume
+   animations. All markers of a project are on one timeline, whichever slot is open: name each marker after the slot
+   it belongs to, such as `reload:2_load`, not after the slot you are viewing.
+5. Click **Team** to check the pose on the other team's arms. Save, then export (next section).
+
+`drawunloaded` (frames 0-32) is a one-handed draw with the magazine or cylinder out: the draw brings the gun up, then the hands
+tilt to the pose of `reload` at its join marker. The last frame must match that pose; a small difference is eased at
+export.
 
 ### Preview camera
 
@@ -228,8 +332,8 @@ field of view. The camera matches the game this way:
 
 - The game puts the model at the player's eye, then moves it by `ViewModelOffset` (`forward`, `right`, `up`) in
   `game/neo/scripts/weapon_GUN.txt`. The camera moves by the opposite amount instead, so the export is unchanged.
-  Forward in Blender is -Y, right is -X, up is +Z, so the camera sits at (right, forward, -up): Tachi (5, 5, 0).
-  It looks along -Y with +Z up.
+  Forward in Blender is -Y, right is -X, up is +Z, so the camera sits at (right, forward, -up): ZR68C (8, 10, 0),
+  Tachi (5, 5, 0). It looks along -Y with +Z up.
 - The lens has a vertical field of view of 46.83 degrees (Sensor Fit: Vertical). That is the game's `VMFov` of 60,
   which Source measures horizontally on a 4:3 screen. The game reads `VMFov` at the top level of the weapon script
   (60 if absent); the `fov` key inside `ViewModelOffset` is not used.
@@ -284,15 +388,17 @@ needs both. `apply` deletes and re-adds every `ROM:*` constraint, so it can run 
 ## Exporting animations
 
 Run `PYTHON build_all_viewmodels.py` after saving to export and compile all guns. Add `--export-only` to skip
-compiling. To limit the build, give gun names such as `tachi`. Add `--verbose` to
-print everything: the lines of the checks that passed, the Blender and Source Tools lines and the studiomdl text.
+compiling. To limit the build, give gun names such as `tachi`; a base gun brings its family variants. Add `--verbose` to
+print everything: the lines of the checks that passed, the Blender and Source Tools lines, the studiomdl text and the
+whole phases text.
 
 `--dry-run` lists the work and opens no `.blend`. Its first lines are the setup: `Python: PATH, bpy VERSION`, then
 `SETUP: this Python cannot export` when it cannot (use the Python of Setup, step 5), then, when it compiles,
 `COMPILER PATH` and `GAME PATH`. A problem line names the variable, says whether it is not set or set to a missing
 path, and points to Setup, step 6. Then come one `Would ...` line per gun and the last line, `nothing was run; next: ...`:
 the command to run, or what to fix first (set the variables, or add `--export-only`). A gun name that does not exist
-stops the run with `Unknown guns: NAME. Valid guns: ...`.
+stops the run with `Unknown guns: NAME. Valid guns: ...` (a sound folder name such as `zr68` is not a gun: use
+`zr68c`, `zr68l` or `zr68s`).
 
 For advanced single-gun export options, run the exporter directly:
 
@@ -329,23 +435,36 @@ the file it replaced:
   edited and checks nothing. To see it again, run `git checkout -- jinrai_GUN/anims/SLOT.smd`
   and export again.
 
-After the export, it checks the pace of each authored slot (a slot the project's `.qc` does
-not compile from its own `anims/`, such as `idletolowempty`) and of each shipped slot edited in this run, against the shipped clips of the project, leaving out `fire*` and `melee*`.
+After it writes the glued clips, the export checks the pace of each authored slot (a slot the project's `.qc` does
+not compile from its own `anims/`, such as `drawunloaded`) and of each shipped slot edited in this run, against the shipped clips of the project, leaving out `fire*` and `melee*`.
 It prints one `PACE WARN` line for each slot with a bone that moves more than 10 % faster than in any of them: the
 frames, the number of bones and the worst bone. `--verbose` lists each bone. A bone is judged by:
 
 - hands, forearms and the gun: world speed in units per frame; the gun also its world turn in degrees per frame;
 - fingers: their turn on the hand;
-- parts on the gun (slide, magazine): their motion on the gun, since the gun carrying them is judged
+- parts on the gun (slide, bolt handle, magazine, clasp): their motion on the gun, since the gun carrying them is judged
   itself.
 
 Bones that move no vertex of `reference.smd` (`Dummy01`, `Muzzle`, `Eject`, ...) are skipped. A warning does not fail
 the export. Compare the motion with the shipped clip it imitates; if it reads too fast, spread the move over more
 frames. When the warning sits on the last frames, the slot ends on a jump to the next pose: spread that move.
 
+A sequence made of parts of other animations is written after the export, when the project folder has a `composites.txt`.
+Each line names the output animation and its parts in order; a part is a slot, `slot:first-last` for a frame range
+(inclusive, an empty `last` runs to the end), or `slot@step-last` to start after the step's join marker (see below).
+For example, `drawunloaded_reload drawunloaded reload@1_unload-` writes
+`anims/drawunloaded_reload.smd`: all of the `drawunloaded` slot, then `reload` from the frame after
+the marker `reload:1_unload.join` to its end. Across each join, the last 3 frames of the previous part are eased onto the pose the
+next part continues from (`blend=N` at the end of the line sets the count). The export fails if the gap
+exceeds 0.5 units or 2 degrees; its `SEAM` line gives the gap and the limit. A failed seam prints `SEAM TOO FAR`
+with the slot, the marker and the frame to pose (see Add a resume clip).
+
+A composite has no slot or action in Blender, so it is not in the action browser: it is an export output, like the
+compiled model. Do not edit its SMD; edit the slots it is made of and export again.
+
 ### What a good export prints
 
-A no-op export of all guns prints about 6 lines, in this order:
+A no-op export of all guns prints about 25 lines, in this order:
 
 - `Python: PATH, bpy VERSION`: once, first.
 - `ROM CHECK (range of motion) N projects, no clamped pose`: once. The range-of-motion check passed.
@@ -353,9 +472,18 @@ A no-op export of all guns prints about 6 lines, in this order:
   `M CHANGED (reload.smd, ...)` and names the SMDs that changed. `UNCHANGED` means the SMDs equal the files on disk,
   not the repository: a run after an edit says `UNCHANGED in this run; the files below are uncommitted changes from
   an earlier run`.
+- After an edit that moves a glued clip: `SEAM NAME seam gap ...: ok, limit 0.5 u / 2 deg`, `COMPOSED NAME N frames
+  CHANGED (84 -> 90 frames, or poses changed)`, then `PHASES FILE CHANGED (times in seconds)` and one line per time
+  that moved, such as `drawunloaded_reload 2_load ammo: 1.400 -> 1.500`.
 - `PACE ok PROJECT slot SLOT` for each slot this run wrote differently, or `PACE WARN` with the fix. A slot this run
   did not change prints only its `PACE WARN`; `--verbose` shows the check ran for it.
-- `Files to commit:` lists every file under `neo/modelsrc/weapons` that git shows as changed or new
+- Warnings, each with the fix: `GLUED WARN FILE does not include glued.qci ...` (add the `$include` line it names),
+  `PHASES WARN marker SLOT:STEP has no row in FILE ...` (add the row or delete the marker), `RESUME WARN FILE: the
+  resume clip NAME has no sound rows ...` (the clip plays silent: add the sound rows), `RESUME WARN ... row STEP
+  sound_name NAME has no wav at PATH` (add the wav, see Sound pieces) and `FAMILY WARN`.
+- `FAMILY NOTE VARIANT has its own phases file and markers ...`: a base-gun change did not move the variant (see
+  Change an animation).
+- `Files to commit:` lists every file under `neo/modelsrc/weapons` and `neo/scripts` that git shows as changed or new
   (this run's and earlier ones), or `Nothing changed` says there is none.
 - `Finished export and compile for N guns` (`1 gun`; `Finished export` with `--export-only`) is the success signal.
 
@@ -363,13 +491,175 @@ A no-op export of all guns prints about 6 lines, in this order:
 
 - the Blender and Source Tools lines, and one `ROM CHECK` and `Exporting PROJECT` line per gun;
 - `KEPT FILE (round-off only: the old file was put back)`: a shipped SMD that was put back unchanged. That is normal;
-- `PACE PROJECT N slots, 0 warnings`.
+- `SEAM`, `COMPOSED NAME N frames UNCHANGED` and `READY CLIP ok (N sounds)` for each glued clip;
+- `PHASES FILE UNCHANGED` with the whole text of the file, and `PACE PROJECT N slots, 0 warnings`;
+- `FAMILY VARIANT compiles the glued clips of BASE: no action needed`.
 
 A failure prints one line that starts with `EXPORT FAILED:` and names the project and the fix (`COMPILE FAILED:` for the
 compile step), and the command ends with a non-zero exit code. Before an `EXPORT FAILED:` line, a `CLEANUP not kept`
 line lists the new files that the failed export had written and removed, so no half-done SMD stays. A compile failure
 keeps the exported files. Files a run rewrote stay: `git status` lists them. A `PACE WARN` does not fail the export.
+A `READY` problem fails it: a sound of the clip plays past the clip's last frame, so lengthen the slot or move the
+sound marker earlier.
 
+
+## Reload resume for the Kyla
+
+The Kyla is a double-action revolver: its reload throws the cylinder out and puts a new one in. It has no chamber and
+no cycle step, so the gun is ready as soon as the new cylinder is in. Its scene `jinrai_klya9` carries these markers on
+`reload`:
+
+| marker | frame | meaning |
+| :-- | :-- | :-- |
+| `reload:1_unload` | f17 | the old cylinder leaves the gun; its rounds are gone |
+| `reload:1_unload.join` | f28 | the last frame before the new cylinder shows in the support hand |
+| `reload:2_load.sound` | f36 | the first sound of the load (`weapon_kyla.reload_load`) |
+| `reload:2_load` | f53 | the new cylinder is in, after the last click; the ammo counter takes the rounds here |
+
+When the player switches weapons after `1_unload` and before the reload ends, the draw plays `drawunloaded_reload`:
+the authored `drawunloaded` slot (the shipped `draw` with the cylinder off screen, then a 6-frame tilt to the `reload`
+pose at f28), then `reload` from f29. The support hand stays off screen until the new cylinder comes in, as in `reload`.
+A switch after `2_load` keeps the six rounds and plays the plain draw; a switch before `1_unload` cancels the reload.
+
+## Reload resume animations
+
+When the player switches weapons after the old magazine or cylinder is out (`1_unload`) and before the reload ends,
+the reload continues when the gun is drawn again (neo, while `sv_neo_reload_experimental` is 1). Each gun with glued clips has
+resume animations for its reload steps. The ZR68C is one example; it has one glued clip besides `reload`:
+
+| sequence | plays when | made of |
+| :-- | :-- | :-- |
+| `drawunloaded_reload` | drawn after `1_unload`, chamber empty | `drawunloaded`, then `reload` from f31 |
+
+The `"resume"` key on a row of the phases file names the clip to draw after that step.
+
+Each family variant compiles its base gun's glued clips (Gun families). The ZR68-S compiles the ZR68C's clips; the
+ZR68-L has its own clips, made with the ZR68C's transitions moved onto its own poses at each end, with the same
+frame counts. Their step markers sit at `1_unload` f20 and `2_load` f42. The ZR68-S uses the ZR68C sound pieces
+(`weapon_zr68.reload_*`); the ZR68-L has its own (`weapon_zr68l.reload_*`). Other families use their own sounds.
+
+The animator makes the motion look right and places markers; the export does the frame and time arithmetic.
+
+### Naming
+
+| name | meaning |
+| :-- | :-- |
+| `1_unload`, `2_load`, `3_cycle` | reload steps: old magazine out, new magazine in, round chambered. The number belongs to the step type; a gun without a step skips its number. |
+| `reload:1_unload` | step marker on `reload`: the frame the step is done and its ammo counts, and the default join of a resume composite (`reload@1_unload`) |
+| `reload:1_unload.join` | optional: moves that join (the ZR68C joins at f30, after the ammo point at f21) |
+| `slot:step.sound`, `.sound2` | sound markers: when each of the step's sounds first hits |
+| `drawunloaded` | authored slot: a one-handed draw with the magazine or cylinder out, up to the join pose (Source style, as `drawempty`) |
+| `drawunloaded_reload` | generated example: `drawunloaded` glued to the rest of `reload`. Pattern: the parts in play order, joined by `_`. |
+| ZR68C `weapon_zr68.reload_load`, `reload_load_tap`, `reload_cycle` | sound entries of a step, named `reload_<step>`; a step's extra sound adds the action it plays (`_tap`: the tap after loading), wav files named the same. A glued clip plays these pieces; `reload` plays its whole original sound. |
+
+A marker whose name does not match `SLOT:STEP[.kind]` is a note for people. The export ignores it.
+
+A resume after step N plays only the sounds of the steps after N: a resume after `2_load` would never play the tap.
+The export fails when a resume's table lists step N or earlier.
+
+### Markers and times
+
+- The `drawunloaded` slot holds only the new motion. It ends on the `reload` pose at its join marker. A small
+  difference is eased out at export.
+- The export shifts the timing markers into every composite and rewrites every time in
+  `neo/scripts/weapon_<gun>_reload_phases.txt`, the `ReloadPhases` block that neo's weapon script includes with `#base`.
+  A row without a marker fails the export, and so does an ammo time at or after the sequence's last frame.
+- A marker sits on a frame of the slot it is named after, and is copied to every composite that uses that frame.
+  Worked example: `reload:2_load.sound` is at frame 39 of `reload`. `drawunloaded_reload` is the `drawunloaded`
+  slot (33 frames, composite frames 0-32) followed by `reload` from frame 31 (join 30, plus 1). Frame 39 of `reload`
+  becomes composite frame 33 + (39 - 31) = 41, so the phases file gets `"sound" "1.367"` (41 / 30 fps) on the
+  `2_load` row of `drawunloaded_reload`. `reload` itself lists no `2_load` sound: it plays whole, as the original game does.
+  The marker still goes on `reload`, because that is where the frame is.
+- Marker kinds (the sound's own length comes from its wav, see Sound pieces):
+
+  | marker | phases field | what it times |
+  | :-- | :-- | :-- |
+  | `SLOT:STEP` | `ammo` | the ammo counter takes the step's rounds |
+  | `SLOT:STEP.sound` | `sound` | the step's first sound starts |
+  | `SLOT:STEP.sound2` | `sound2` | the step's second sound starts |
+  | `SLOT:STEP.join` | none | the join of a glued clip moves (the step marker is the default join) |
+
+  Moving a marker changes only its own field: the sound markers stay where they are.
+- A row's `"resume"` key names the sequence the draw plays when a switch interrupts that sequence after the step.
+  The export keeps the key and fails unless it names a composite that joins that sequence after the row's step
+  (a part such as `reload@1_unload` in `composites.txt`). In a glued clip, the composite may instead join the
+  part the step came from.
+- A sequence ends where the gun can fire: the export fails if one of its sounds plays past its last frame. A clip
+  that keeps moving after both hands are at rest is trimmed in its source slot; there is no marker for it.
+
+### Add a resume clip
+
+Check these gates before you start:
+
+1. **A gun with no sound pieces needs a developer: stop.** A resume clip plays only sound pieces
+   (`neo/sound/weapons/GUN/GUN_reload_*.wav`), and the sound script entries are a developer's job (Sound pieces). The
+   Tachi and the MilSO have none. The step needs a sound piece for a later step too: a clip after the last step plays
+   silent.
+2. **Ask before you build one for a pistol.** The Kyla is the only pistol with a resume clip (see Reload resume for the
+   Kyla). On the Tachi and the MilSO it is untested; the Kyla has no step after `2_load`.
+3. **A gun in a family needs none of it.** Its base gun authors the clips (Gun families).
+4. **The step is a row of `reload` in the phases file** with no `"resume"` yet.
+
+Valid targets today: `aa13`, `jitte`, `mosok41`, `mpn`, `mx`, `pz`, `srm`, `srs`, `zr68c`, `zr68l`, each after
+`2_load`. No gun has such a clip yet, and none is tested in the game: ask a developer first if the clip should exist.
+Every gun with sound pieces already has its `1_unload` clip.
+
+The clip is named `drawunloaded_reload` after `1_unload` and `drawunloaded_STEP_reload` after another step (such as
+`drawunloaded_2_load_reload`); its slot is `drawunloaded` or `drawunloaded_STEP`.
+
+Then, for a gun with sound pieces and a step STEP (such as `1_unload`):
+
+1. In Blender, make the draw slot `drawunloaded` (for a step other than `1_unload`: `drawunloaded_STEP`). The clicks,
+   in the scene `jinrai_GUN`, with the rig `jinrai_GUN_rig` selected:
+   1. Open Dope Sheet > Action Editor. Pick the slot `draw` in the **Slot** dropdown (Working in Blender, step 2).
+      Select all keys (A in the dope sheet) and copy them (Key > Copy, or Ctrl+C).
+   2. Click the new-slot button next to the **Slot** dropdown and name the slot `drawunloaded`. It starts empty and
+      is the active slot. Go to frame 0, then paste (Key > Paste, or Ctrl+V). The pasted keys are your start.
+   3. Edit the poses until the draw ends in the unloaded hold. Keep a key on every bone on every frame (select all
+      bones in Pose Mode and press I on each frame you change): an empty slot fails the export.
+   4. Place the step marker `reload:STEP`, and `reload:STEP.join` if the join is elsewhere (Working in Blender, step 4).
+   5. Match the pose at the end. Pick the `reload` slot and go to the join frame (the `.join` marker's frame, else the
+      step marker's). In Pose Mode select all bones and pick Pose > Copy Pose. Pick `drawunloaded`, go to its **last**
+      frame, pick Pose > Paste Pose, then key every bone (I). The export eases a gap up to 0.5 u / 2 deg over the
+      last 3 frames; a larger gap prints `SEAM TOO FAR`.
+   6. Save the file.
+
+   The new-slot button, the slot dropdown, Pose > Copy Pose, Pose > Paste Pose and pressing I are the controls this
+   file and the Viewmodel panel already name. The key copy and paste of clicks 1 and 2 are Blender's standard Dope Sheet
+   commands and were not checked in the GUI for this file: if Paste does nothing, select the bones first or key every
+   bone by hand as in click 3.
+2. Make four text edits. CLIP is the clip name and SLOT the draw slot of step 1; SOUND is the folder of the gun's sound
+   pieces (`zr68` for the ZR68C, see Sound pieces). The ZR68C files are the model to copy.
+   - `jinrai_GUN/composites.txt`: add the line `CLIP SLOT reload@STEP-`, such as
+     `drawunloaded_2_load_reload drawunloaded_2_load reload@2_load-`.
+   - `jinrai_GUN/glued.qci`: add the clip's `$sequence` line:
+
+     ```
+     $sequence "CLIP" "../jinrai_GUN/anims/CLIP.smd" fps 30 fadein 0.20 fadeout 0.20 node "0"
+     ```
+
+   - Both team `.qc` files (`jinrai_GUN/` and `nsf_GUN/`): end each with `$include "../jinrai_GUN/glued.qci"` if the
+     line is missing. Without it the clip is never compiled; `GLUED WARN` says so.
+   - `neo/scripts/weapon_GUN_reload_phases.txt`: add `"resume" "CLIP"` after the `"ammo"` value on the `STEP` row of
+     `reload`. Then add a table for the clip after the last table, with one row for each later step that has a sound
+     piece. Each time is the placeholder `1.0`; the export sets it. For example, after `2_load`:
+
+     ```
+     		"CLIP"
+     		{
+     			"3_cycle" { "ammo" "1.0" "sound" "1.0" "sound_name" "weapon_SOUND.reload_cycle" }
+     		}
+     ```
+
+   A new weapon also needs `#base "weapon_GUN_reload_phases.txt"` in its neo script (a developer). To undo these
+   edits, run `git -C REPO_ROOT checkout -- FILE ...` with the four file names.
+3. Place the sound markers the new rows name (`reload:STEP.sound`, see Markers and times) and check `sound_name` in the rows.
+4. Export and compile (Exporting animations, Compiling models). Look for `COMPOSED CLIP` and read the warnings.
+   - `EXPORT FAILED: ... names SLOT, which is no slot or earlier composite` means the slot is not in Blender yet: add
+     the slot (step 1 above), key it, save and export again. The text files of step 2 stay.
+   - `SEAM TOO FAR ...` names the slot, the marker and the frame: the last frame of the draw slot is not on the pose of
+     `reload` at the join. Redo the pose match in step 1, save and export again.
+   - `RESUME WARN ... has no wav` or `PHASES WARN` names the missing wav or row.
 
 ### What the Viewmodel panel prints
 
@@ -384,14 +674,39 @@ report of a click.
 | Free selected bones | `FREED BONES: key the pose, then Widen to this slot` |
 | Widen to this slot | `WIDENED BONES for GUN/SLOT; rom_widen.json and rom_spec.json rewritten; N clamps left. Save the file.` |
 | Mute limits, Unmute | `MUTED jinrai_tachi` or `UNMUTED jinrai_tachi` |
-| Team | `TEAM nsf shown` (status bar only) |
-| Export gun | the export's own lines (`EXPORTED`, `PACE`, `CLEANUP`, `Files to commit:`, `Nothing changed`), then one verdict line. A failed export also prints its other lines in the terminal |
+| Team, Variant | `TEAM nsf shown`, `GUN NAME shown` (status bar only) |
+| Export gun | the export's own lines (`EXPORTED`, `PHASES`, `RESUME WARN`, `FAMILY`, `PACE`, `GLUED WARN`, `SEAM`, `READY`, `CLEANUP`, `Files to commit:`, `Nothing changed`), then one verdict line. A failed export also prints its other lines in the terminal |
 
 The verdict of **Export gun** is the last line, so it is the status bar text. Success:
 `EXPORT jinrai_tachi done (exit code 0)`. Failure: `EXPORT FAILED: ...` in the terminal and a red pop-up, then the
 status bar reads `EXPORT jinrai_tachi FAILED (exit code 1)`. Read the `EXPORT FAILED:` line in the terminal for the
 reason; it is the same text as in a command-line run. Lines of the checks that passed (`ROM CHECK ... no clamped pose`)
 show too.
+
+### Sound pieces
+
+A glued clip cannot play the whole `reload` sound: it plays only the part that is still ahead. So each reload step
+that makes noise has its own short wav, a sound piece, cut from the gun's whole reload sound (the file that the
+`weapon_GUN.reload` entry of `game_sounds_weapons.txt` names).
+
+1. Cut the pieces in an audio editor. The repo has no tool for it. Save 16-bit PCM wav like the existing pieces
+   (stereo, 22050 Hz).
+2. Name and place each piece `neo/sound/weapons/GUN/GUN_reload_STEP.wav`, such as `neo/sound/weapons/zr68/zr68_reload_load.wav`.
+   A second sound of the same step adds its action: `zr68_reload_load_tap.wav`.
+3. Place the marker `reload:STEP.sound` (and `.sound2`) on the frame where the sound first hits (Markers and times).
+4. In the clip's table of the phases file, give the row `"sound"` and `"sound_name" "weapon_GUN.reload_STEP"`
+   (`weapon_`, the sound folder name, a dot, then the wav name without the folder name and `.wav`). The export sets
+   the time and measures the wav to check that the clip outlasts the sound. A row whose wav is missing prints
+   `RESUME WARN ... has no wav at PATH`.
+
+A developer must do one part: the sound script entries. Each piece needs an entry `weapon_GUN.reload_STEP` in
+`game/neo/scripts/game_sounds_weapons.txt` of the neo repo, with `"wave" ")weapons/GUN/GUN_reload_STEP.wav"` (copy
+`weapon_zr68.reload_load`). That file is not in neoAssets and the export does not read it. Without the entry the game
+cannot play the piece. Ask a developer to add the entries when you hand over the wavs.
+
+### Previewing the glued clips
+
+To look at a glued clip, import its SMD from `jinrai_GUN/anims/` into the gun's scene with Source Tools.
 
 ## Compiling models
 
@@ -461,13 +776,16 @@ PYTHON compile_viewmodels.py jinrai_tachi nsf_tachi --compiler ~/bin/studiomdl-w
 1. Start a game that runs from the `--game` directory (a neo build that uses that `game/neo` folder). The compile
    put the models there, so there is nothing to copy. If the game ran during the compile, start it again.
 2. Load a map, take the weapon, and play the animation (draw, reload, ...).
-3. To keep the result, run the `cp` (Windows: `copy`) commands the compile printed: they copy the models that say
+3. The reload clips added here play only in a neo build that has the reload code, with the server cvar
+   `sv_neo_reload_experimental` set to 1.
+4. To keep the result, run the `cp` (Windows: `copy`) commands the compile printed: they copy the models that say
    `CHANGED` or `new` from the game directory's `models/weapons/` to neoAssets `neo/models/weapons/`. Commit them with
    the sources. The repo tracks the compiled models there. Copy only those: a compile of an unchanged gun differs from
-   the repo copy by a few noise bytes that mean nothing.
+   the repo copy by a few noise bytes that mean nothing. A change to a base gun's glued clip changes the compiled
+   models of its family variants too (a ZR68C clip change shows `CHANGED` for the ZR68-S): copy those as well.
 
 The CMake configure step of neo copies neoAssets files into `game/neo` and can replace models compiled there.
-Compile again after a configure, or do step 3 first in the neoAssets checkout that the configure uses.
+Compile again after a configure, or do step 4 first in the neoAssets checkout that the configure uses.
 
 
 ## Lowered pistols with an empty magazine
@@ -495,8 +813,22 @@ Files in neoAssets (this repo):
   the rig and the action by these names and fails for a project that does not follow them. Import the NSF preview
   into a second scene `nsf_GUN` with its own rig, then run `merge_teams.py -- GUN` to move it onto the Jinrai rig.
 - `neo/modelsrc/weapons/TEAM_GUN/`: the `.qc`, `reference.smd` and `anims/`, for each team (the NSF `anims/` holds
-  the shipped clips).
+  the shipped clips only).
 - `neo/modelsrc/weapons/GUN/viewmodel.qci`: the QC lines the two teams share.
+- `neo/modelsrc/weapons/jinrai_GUN/composites.txt` and `glued.qci` (if the gun has glued clips): Jinrai project only.
+  End both team `.qc` files with `$include "../jinrai_GUN/glued.qci"`. A variant of a gun family (same motion on
+  the shared bones in its shipped `reload`) includes the base gun's file instead and gets no new slots.
+- `neo/scripts/weapon_GUN_reload_phases.txt`: the phases file. Copy the ZR68C one and edit the sequences and steps.
+- `neo/sound/weapons/GUN/GUN_<key>.wav`: one wav per sound entry.
 - `neo/modelsrc/weapons/rom_spec.json`: once the shipped slots are in, run `rom_limits.py -- spec` and `apply`
   (Range-of-motion limits) so the new rigs get their limits.
 - `neo/models/weapons/v_TEAM_GUN.*`: the compiled models.
+
+Files in the neo repo:
+
+- `game/neo/scripts/weapon_GUN.txt`: the weapon script. It needs only the line `#base "weapon_GUN_reload_phases.txt"`;
+  a family variant names its base gun's file.
+- `game/neo/scripts/game_sounds_weapons.txt`: one entry per sound, named `weapon_GUN.<key>` (for example
+  `weapon_zr68.reload_load`), whose `"wave"` is `)weapons/GUN/GUN_<key>.wav`. The export does not read this file: it
+  assumes the wav path from the entry name (`sound/weapons/GUN/GUN_<key>.wav` in neoAssets) to measure the sound's length.
+- The game uses the phases only while the server cvar `sv_neo_reload_experimental` is 1.

@@ -5,8 +5,9 @@ PYTHON is the Python of README, Setup step 5: one that has bpy, or any Python 3.
 The first line of every run says which: "Python: PATH, bpy 5.2.3" or "Python: PATH, no bpy (blender found on PATH)".
 An export ends with "Files to commit:" (the files it changed or created) or "Nothing changed", and a failure prints one
 line that starts with EXPORT FAILED or COMPILE FAILED. The default output keeps the lines that need a person: one line
-per gun, every warning, every change. --verbose adds the checks that passed and the Blender and Source Tools
-lines.
+per gun, every warning, every change. --verbose adds the checks that passed, the Blender and Source Tools lines and
+the whole phases text.
+A gun brings its family variants, which compile its glued clips.
 """
 import argparse
 import importlib.util
@@ -60,6 +61,7 @@ def open_export():
 
 def export_guns(export, scenes, guns, edit_shipped=False):
     export.check_images()
+    markers = {scene.name: export.read_markers(scene) for scene in scenes}
     projects, checked = [], []
     for gun in guns:
         project = ROOT / ('jinrai_' + gun)
@@ -68,15 +70,15 @@ def export_guns(export, scenes, guns, edit_shipped=False):
             export.project_rig(scene)
             export.check_limits([scene], summary=export.VERBOSE)
             checked.append(scene)
-            projects.append(project)
+            projects.append((export.family_base(project) is not None, project))
         except Exception as problem:
             raise RuntimeError(f'{project.name}: {problem}') from problem
     if not export.VERBOSE:
         print('ROM CHECK (range of motion)', len(checked), 'projects, no clamped pose')
-    for project in projects:
+    for _, project in sorted(projects):
         export.detail(f'Exporting {project.name}')
         try:
-            export.export_project(project, export.open_scenes(SOURCE, keep=project.name), edit_shipped)
+            export.export_project(project, export.open_scenes(SOURCE, keep=project.name), edit_shipped, markers=markers)
         except Exception as problem:
             raise RuntimeError(f'{project.name}: {problem}') from problem
 
@@ -143,13 +145,16 @@ def main():
     parser.add_argument('--edit-shipped', action='store_true',
                         help='Keep an edit of a shipped slot (reload, draw, ...) instead of failing; both teams '
                         'then get the edited clip (README, Exporting animations)')
-    parser.add_argument('--verbose', action='store_true', help='Also print the checks that passed and the Blender and '
-                        'Source Tools lines')
+    parser.add_argument('--verbose', action='store_true', help='Also print the checks that passed, the Blender and '
+                        'Source Tools lines and the whole phases text')
     parser.add_argument('--dry-run', action='store_true', help='List the selected work without opening the .blend')
     args = parser.parse_intermixed_args(argv)
     if args.compile_only and args.edit_shipped:
         parser.error('--edit-shipped has no effect with --compile-only')
     guns = list(dict.fromkeys(args.guns)) or sorted(available)
+    for gun in list(guns):
+        guns += [other for other in sorted(available - set(guns)) if any(
+            f'"../jinrai_{gun}/glued.qci"' in qc.read_text() for qc in ROOT.glob(f'jinrai_{other}/*.qc'))]
     if unknown := sorted(set(guns) - available):
         parser.error('Unknown guns: ' + ', '.join(unknown) + '. Valid guns: ' + ', '.join(sorted(available)))
     action = 'export' if args.export_only else 'compile' if args.compile_only else 'export and compile'
