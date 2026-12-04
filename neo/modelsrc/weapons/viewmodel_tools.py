@@ -32,7 +32,8 @@ import bpy
 bl_info = {'name': 'Viewmodel tools (NT;RE)', 'blender': (5, 2, 0), 'category': 'Animation',
            'location': '3D Viewport > Sidebar > Viewmodel'}
 
-RESULT_LINES = ('ROM CHECK', 'EXPORTED', 'KEPT', 'SHIPPED', 'PACE', 'EXPORT FAILED', '  ')
+RESULT_LINES = ('ROM CHECK', 'EXPORTED', 'KEPT', 'SHIPPED', 'PACE', 'EXPORT FAILED', 'CLEANUP', 'Files to commit',
+                'Nothing changed', 'To go back', 'Then delete', 'UNCHANGED in this run', 'The list below', '  ')
 TEAM_KEY = 'team'  # custom property merge_teams.py sets on each team's preview collection
 KIND_CACHE = {}  # (project, slot) -> kind text; the .qc files do not change while Blender runs
 
@@ -262,12 +263,14 @@ class VM_OT_export_gun(ProjectOperator):
         bpy.ops.wm.save_mainfile()
         run = subprocess.run([bpy.app.binary_path, '--background', '--python-exit-code', '1', '--python',
                               str(root / 'export_viewmodels.py'), '--'] + projects,
-                             cwd=root, capture_output=True, text=True)
+                             cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         shown = RESULT_LINES + (export.glue.RESULT_LINES if export.glue else ())
         for line in run.stdout.splitlines():
             if line.startswith(shown):
                 print(line)
                 self.report({'ERROR'} if line.startswith('EXPORT FAILED') else {'INFO'}, line)
+            elif run.returncode:
+                print(line)  # a failed export: the terminal keeps the lines its failure points to
         verdict = 'EXPORT %s %s (exit code %d)' % (' '.join(projects), 'FAILED' if run.returncode else 'done',
                                                    run.returncode)
         print(verdict)

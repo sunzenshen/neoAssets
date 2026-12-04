@@ -51,3 +51,6 @@ ipch
 *.vpc.sentinel
 *.rsp
 .vs/
+
+# Blender backup written on every save
+*.blend1
